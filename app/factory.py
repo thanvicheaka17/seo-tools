@@ -5,8 +5,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from app.routers import health, qr, urls
-from database import Base, engine, migrate_schema, storage_info
+from app.routers import auth, health, qr, subscriptions, urls, users
+from app.services.auth_service import seed_admin_user
+from app.services.ownership import backfill_resource_owners
+from app.services.subscription_service import backfill_subscriptions, seed_plans
+from app.services.stripe_service import sync_stripe_prices
+from database import Base, SessionLocal, engine, migrate_schema, storage_info
 
 
 @asynccontextmanager
@@ -14,12 +18,21 @@ async def lifespan(app: FastAPI):
     if storage_info()["ready"]:
         Base.metadata.create_all(bind=engine)
         migrate_schema()
+        db = SessionLocal()
+        try:
+            seed_admin_user(db)
+            seed_plans(db)
+            sync_stripe_prices(db)
+            backfill_subscriptions(db)
+            backfill_resource_owners(db)
+        finally:
+            db.close()
     yield
 
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="SEO Tools",
+        title="SEO Toolkit",
         description="API for shortening URLs, tracking click statistics, and generating QR codes",
         version="0.2.0",
         lifespan=lifespan,
@@ -29,12 +42,16 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
+        allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 
     app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(subscriptions.router)
+    app.include_router(users.router)
     app.include_router(qr.router)
     app.include_router(urls.router)
 

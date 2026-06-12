@@ -1,5 +1,6 @@
 services:
   api:
+    container_name: seo-tools-api
     build:
       context: .
       dockerfile: Dockerfile
@@ -8,12 +9,26 @@ services:
     environment:
       DATABASE_URL: sqlite:////app/data/database.db
       API_ROOT_PATH: /api
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:9000}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PRO_PRICE_ID: ${STRIPE_PRO_PRICE_ID:-}
     volumes:
       - api-data:/app/data
       - api-uploads:/app/uploads
     restart: unless-stopped
 
   frontend:
+    container_name: seo-tools-frontend
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -26,6 +41,7 @@ services:
     restart: unless-stopped
 
   gateway:
+    container_name: seo-tools-gateway
     image: nginx:alpine
     ports:
       - "${APP_PORT:-9000}:80"

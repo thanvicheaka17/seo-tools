@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
+from app.dependencies.subscription import require_tool_access
+from app.services.ownership import get_qr_for_user, list_qr_codes_for_user
 from app.services.qr_service import (
     generate_qr,
     get_qr_or_404,
@@ -11,7 +13,7 @@ from app.services.qr_service import (
     save_logo,
 )
 from database import get_db
-from models import QRAnalytics, QRCode
+from models import QRAnalytics, QRCode, User
 from schemas import QRAnalyticsResponse, QRResponse
 
 router = APIRouter(prefix="/qr", tags=["QRGenerator"])
@@ -24,6 +26,7 @@ async def create_qr(
     back_color: str = Form("white"),
     logo: UploadFile | None = File(None),
     db: Session = Depends(get_db),
+    user: User = Depends(require_tool_access("qr")),
 ):
     logo_path = None
 
@@ -37,7 +40,7 @@ async def create_qr(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    qr = QRCode(content=destination, image_path=image_path)
+    qr = QRCode(user_id=user.id, content=destination, image_path=image_path)
     db.add(qr)
     db.commit()
     db.refresh(qr)
@@ -46,13 +49,21 @@ async def create_qr(
 
 
 @router.get("", response_model=list[QRResponse])
-def get_all_qr_codes(db: Session = Depends(get_db)):
-    return db.query(QRCode).all()
+def get_all_qr_codes(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_tool_access("qr")),
+):
+    return list_qr_codes_for_user(db, user)
 
 
 @router.get("/{qr_id}/download")
-def download_qr(qr_id: int, request: Request, db: Session = Depends(get_db)):
-    qr = get_qr_or_404(db, qr_id)
+def download_qr(
+    qr_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_tool_access("qr")),
+):
+    qr = get_qr_for_user(db, qr_id, user)
 
     record_qr_event(db, qr, request)
     qr.downloads += 1
@@ -62,8 +73,12 @@ def download_qr(qr_id: int, request: Request, db: Session = Depends(get_db)):
 
 
 @router.delete("/{qr_id}")
-def delete_qr(qr_id: int, db: Session = Depends(get_db)):
-    qr = get_qr_or_404(db, qr_id)
+def delete_qr(
+    qr_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_tool_access("qr")),
+):
+    qr = get_qr_for_user(db, qr_id, user)
 
     db.delete(qr)
     db.commit()
@@ -72,8 +87,12 @@ def delete_qr(qr_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{qr_id}/analytics", response_model=list[QRAnalyticsResponse])
-def get_qr_analytics(qr_id: int, db: Session = Depends(get_db)):
-    get_qr_or_404(db, qr_id)
+def get_qr_analytics(
+    qr_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_tool_access("qr")),
+):
+    get_qr_for_user(db, qr_id, user)
     return db.query(QRAnalytics).filter(QRAnalytics.qr_id == qr_id).all()
 
 

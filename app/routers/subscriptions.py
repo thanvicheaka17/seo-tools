@@ -1,0 +1,128 @@
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.orm import Session
+
+from app.dependencies.auth import get_current_user
+from app.services.stripe_service import (
+    create_billing_portal_session,
+    create_checkout_session,
+    handle_stripe_webhook,
+    is_stripe_configured,
+    stripe_publishable_key,
+    sync_subscription_from_stripe,
+)
+from app.services.subscription_service import (
+    cancel_subscription,
+    list_active_plans,
+    plan_to_dict,
+    subscribe_user,
+    subscription_to_dict,
+)
+from database import get_db
+from models import User
+from schemas.subscription import (
+    BillingPortalResponse,
+    CheckoutRequest,
+    CheckoutResponse,
+    PlanResponse,
+    StripeConfigResponse,
+    SubscribeRequest,
+    SubscriptionResponse,
+)
+
+router = APIRouter(tags=["Subscriptions"])
+
+
+@router.get("/plans", response_model=list[PlanResponse])
+def get_plans(db: Session = Depends(get_db)):
+    return [plan_to_dict(plan) for plan in list_active_plans(db)]
+
+
+@router.get("/subscriptions/stripe/config", response_model=StripeConfigResponse)
+def stripe_config():
+    return {
+        "enabled": is_stripe_configured(),
+        "publishable_key": stripe_publishable_key(),
+    }
+
+
+@router.get("/subscriptions/me", response_model=SubscriptionResponse)
+def get_my_subscription(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return subscription_to_dict(db, user)
+
+
+@router.post("/subscriptions/checkout", response_model=CheckoutResponse)
+def checkout(
+    data: CheckoutRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        checkout_url = create_checkout_session(db, user, data.plan_slug)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"checkout_url": checkout_url}
+
+
+@router.post("/subscriptions/portal", response_model=BillingPortalResponse)
+def billing_portal(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        portal_url = create_billing_portal_session(db, user)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"portal_url": portal_url}
+
+
+@router.post("/subscriptions/subscribe", response_model=SubscriptionResponse)
+def subscribe(
+    data: SubscribeRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        subscribe_user(db, user, data.plan_slug)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return subscription_to_dict(db, user)
+
+
+@router.post("/subscriptions/sync", response_model=SubscriptionResponse)
+def sync_subscription(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        sync_subscription_from_stripe(db, user)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return subscription_to_dict(db, user)
+
+
+@router.post("/subscriptions/cancel", response_model=SubscriptionResponse)
+def cancel(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        cancel_subscription(db, user)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return subscription_to_dict(db, user)
+
+
+@router.post("/webhooks/stripe")
+async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
+    payload = await request.body()
+    signature = request.headers.get("stripe-signature")
+    try:
+        handle_stripe_webhook(db, payload, signature)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid Stripe webhook") from exc
+    return {"received": True}

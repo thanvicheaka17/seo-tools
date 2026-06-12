@@ -1,11 +1,11 @@
-# SEO Tools
+# SEO Toolkit
 
 URL shortener, click analytics, and QR code generator.
 
 ## Docker (one port)
 
 ```bash
-docker compose up --build
+docker compose up -d --build
 ```
 
 Open **http://localhost:9000** (or `http://0.0.0.0:9000`):
@@ -28,7 +28,7 @@ APP_PORT=9000
 ### Dev mode (hot reload)
 
 ```bash
-docker compose -f docker-compose.dev.yml up --build
+docker compose -f docker-compose.dev.yml up -d --build
 ```
 
 Same URLs on `http://localhost:${APP_PORT}`.

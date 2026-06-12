@@ -131,6 +131,58 @@ def migrate_schema():
                     text(f"ALTER TABLE urls ADD COLUMN is_active BOOLEAN DEFAULT {default}")
                 )
                 conn.execute(text("UPDATE urls SET is_active = TRUE WHERE is_active IS NULL"))
+            if "user_id" not in columns:
+                conn.execute(text("ALTER TABLE urls ADD COLUMN user_id INTEGER"))
+                conn.execute(text("CREATE INDEX IF NOT EXISTS ix_urls_user_id ON urls (user_id)"))
+
+    if "qr_codes" in table_names:
+        columns = {column["name"] for column in inspector.get_columns("qr_codes")}
+        with engine.begin() as conn:
+            if "user_id" not in columns:
+                conn.execute(text("ALTER TABLE qr_codes ADD COLUMN user_id INTEGER"))
+                conn.execute(text("CREATE INDEX IF NOT EXISTS ix_qr_codes_user_id ON qr_codes (user_id)"))
+
+    if "users" in table_names:
+        columns = {column["name"] for column in inspector.get_columns("users")}
+        with engine.begin() as conn:
+            if "google_id" not in columns:
+                conn.execute(text("ALTER TABLE users ADD COLUMN google_id VARCHAR"))
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_id ON users (google_id)"))
+            if "auth_provider" not in columns:
+                conn.execute(text("ALTER TABLE users ADD COLUMN auth_provider VARCHAR DEFAULT 'local'"))
+                conn.execute(text("UPDATE users SET auth_provider = 'local' WHERE auth_provider IS NULL"))
+            if "full_name" not in columns:
+                conn.execute(text("ALTER TABLE users ADD COLUMN full_name VARCHAR"))
+            if "role" not in columns:
+                conn.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR DEFAULT 'staff'"))
+                conn.execute(text("UPDATE users SET role = 'staff' WHERE role IS NULL"))
+
+    if "plans" not in table_names:
+        Base.metadata.tables["plans"].create(bind=engine, checkfirst=True)
+
+    if "subscriptions" not in table_names:
+        Base.metadata.tables["subscriptions"].create(bind=engine, checkfirst=True)
+
+    if "plans" in table_names:
+        columns = {column["name"] for column in inspector.get_columns("plans")}
+        with engine.begin() as conn:
+            if "stripe_price_id" not in columns:
+                conn.execute(text("ALTER TABLE plans ADD COLUMN stripe_price_id VARCHAR"))
+                conn.execute(text("CREATE INDEX IF NOT EXISTS ix_plans_stripe_price_id ON plans (stripe_price_id)"))
+
+    if "subscriptions" in table_names:
+        columns = {column["name"] for column in inspector.get_columns("subscriptions")}
+        with engine.begin() as conn:
+            if "stripe_subscription_id" not in columns:
+                conn.execute(text("ALTER TABLE subscriptions ADD COLUMN stripe_subscription_id VARCHAR"))
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_subscriptions_stripe_subscription_id ON subscriptions (stripe_subscription_id)"))
+
+    if "users" in table_names:
+        columns = {column["name"] for column in inspector.get_columns("users")}
+        with engine.begin() as conn:
+            if "stripe_customer_id" not in columns:
+                conn.execute(text("ALTER TABLE users ADD COLUMN stripe_customer_id VARCHAR"))
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_stripe_customer_id ON users (stripe_customer_id)"))
 
 
 def get_db():

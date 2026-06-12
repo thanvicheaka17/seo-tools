@@ -2,11 +2,24 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException, Request
 
+from app.config import API_ROOT_PATH, SHORT_LINK_BASE_URL
 from models import Url
 
 
+def public_base_url(request: Request) -> str:
+    base = str(request.base_url).rstrip("/")
+    if API_ROOT_PATH:
+        suffix = f"/{API_ROOT_PATH}"
+        if base.endswith(suffix):
+            base = base[: -len(suffix)]
+    return base
+
+
 def build_short_url(request: Request, short_code: str) -> str:
-    return str(request.url_for("redirect", short_code=short_code))
+    """Public short link at /{code} — not under /api."""
+    if SHORT_LINK_BASE_URL:
+        return f"{SHORT_LINK_BASE_URL}/{short_code}"
+    return f"{public_base_url(request)}/{short_code}"
 
 
 def build_url_item(url: Url, request: Request) -> dict:
@@ -76,9 +89,17 @@ def build_stats_summary(items: list[dict]) -> dict:
     }
 
 
-def ensure_url_available(url: Url) -> None:
+def get_link_block_reason(url: Url) -> str | None:
     if not url.is_active:
-        raise HTTPException(status_code=403, detail="This link has been deactivated")
-
+        return "deactivated"
     if is_url_expired(url):
+        return "expired"
+    return None
+
+
+def ensure_url_available(url: Url) -> None:
+    reason = get_link_block_reason(url)
+    if reason == "deactivated":
+        raise HTTPException(status_code=403, detail="This link has been deactivated")
+    if reason == "expired":
         raise HTTPException(status_code=410, detail="This link has expired")

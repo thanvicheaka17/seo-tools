@@ -11,7 +11,7 @@ router = APIRouter(tags=["System"])
 def home():
     return {
             "status" : "ok",
-            "message" : "SEO Tools is running",
+            "message" : "SEO Toolkit is running",
             "version" : "0.2.0"
         }
 

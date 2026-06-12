@@ -1,14 +1,30 @@
 services:
   api:
+    container_name: seo-tools-api
     build:
       context: .
       dockerfile: Dockerfile
-    command: uvicorn main:app --host 0.0.0.0 --port 9000 --reload
+    env_file:
+      - .env
+    command: uvicorn main:app --host 0.0.0.0 --port ${APP_PORT:-9000} --reload
     expose:
       - "9000"
     environment:
       DATABASE_URL: sqlite:////app/database.db
       API_ROOT_PATH: /api
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me}
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:9000}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PRO_PRICE_ID: ${STRIPE_PRO_PRICE_ID:-}
     volumes:
       - ./app:/app/app
       - ./schemas:/app/schemas
@@ -19,9 +35,10 @@ services:
       - ./database.db:/app/database.db
 
   frontend:
+    container_name: seo-tools-frontend
     image: node:20-alpine
     working_dir: /app
-    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 5173"
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
     expose:
       - "5173"
     environment:
@@ -33,6 +50,7 @@ services:
       - api
 
   gateway:
+    container_name: seo-tools-gateway
     image: nginx:alpine
     ports:
       - "${APP_PORT:-9000}:80"
