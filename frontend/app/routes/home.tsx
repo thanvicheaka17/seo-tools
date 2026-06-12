@@ -1,13 +1,18 @@
 import type { Route } from "./+types/home";
+import { ProtectedRoute } from "~/components/protected-route";
 import { UrlDashboard } from "~/components/url/url-dashboard";
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "UrlShortener Dashboard" },
-    { name: "description", content: "Monitor links, clicks, and geo stats" },
+    { title: "Link Shortener — SEO Toolkit" },
+    { name: "description", content: "Create short URLs, track clicks, and view geo stats" },
   ];
 }
 
 export default function Home() {
-  return <UrlDashboard />;
+  return (
+    <ProtectedRoute>
+      <UrlDashboard />
+    </ProtectedRoute>
+  );
 }

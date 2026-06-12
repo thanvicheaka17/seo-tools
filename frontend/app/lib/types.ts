@@ -1,3 +1,69 @@
+export interface UserResponse {
+  id: number;
+  email: string;
+  fullName: string | null;
+  authProvider: string;
+  role: string;
+  createdAt: string | null;
+}
+
+export interface UserDetailResponse extends UserResponse {
+  isActive: boolean;
+}
+
+export interface UserCreate {
+  email: string;
+  password: string;
+  fullName?: string;
+  role?: string;
+}
+
+export interface UserUpdate {
+  fullName?: string;
+  role?: string;
+  isActive?: boolean;
+  password?: string;
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  confirmPassword: string;
+  fullName?: string;
+}
+
+export interface LoginResponse {
+  expiresIn: number;
+  expiresAt: string;
+  user: UserResponse;
+}
+
+export interface MeResponse {
+  user: UserResponse | null;
+  subscription: SubscriptionResponse | null;
+}
+
+export interface PlanResponse {
+  slug: string;
+  name: string;
+  description: string | null;
+  priceCents: number;
+  billingInterval: string;
+  tools: string[];
+  sortOrder: number;
+}
+
+export interface SubscriptionResponse {
+  planSlug: string;
+  planName: string;
+  status: string;
+  startedAt: string | null;
+  expiresAt: string | null;
+  cancelledAt: string | null;
+  accessibleTools: string[];
+  stripeManaged: boolean;
+}
+
 export interface HealthResponse {
   ready: boolean;
   backend: string;
@@ -71,6 +137,19 @@ export interface QRAnalyticsResponse {
   ip: string | null;
   country: string | null;
   createdAt: string | null;
+}
+
+export interface StripeConfigResponse {
+  enabled: boolean;
+  publishableKey: string;
+}
+
+export interface CheckoutResponse {
+  checkoutUrl: string;
+}
+
+export interface BillingPortalResponse {
+  portalUrl: string;
 }
 
 export interface ApiError {

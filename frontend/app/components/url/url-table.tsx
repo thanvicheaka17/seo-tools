@@ -2,6 +2,11 @@ import { useMemo, useState } from "react";
 import { deleteUrl, updateUrl } from "~/lib/api";
 import type { UrlResponse } from "~/lib/types";
 import { useToast } from "../toast";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import { CardHeader } from "../ui/card";
+import { EmptyState } from "../ui/empty-state";
+import { Input } from "../ui/input";
 
 interface UrlTableProps {
   urls: UrlResponse[];
@@ -50,30 +55,27 @@ export function UrlTable({ urls, onChanged }: UrlTableProps) {
 
   return (
     <section className="mb-6">
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-base font-semibold text-white">Your Links</h2>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter by short code..."
-            className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 sm:min-w-[240px]"
-          />
-          <button
-            type="button"
-            onClick={() => setSearch("")}
-            className="rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800"
-          >
-            Clear
-          </button>
-        </div>
-      </div>
+      <CardHeader
+        action={
+          <div className="flex gap-2">
+            <Input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter..."
+              className="min-w-[160px] py-2 sm:min-w-[200px]"
+            />
+            <Button size="sm" onClick={() => setSearch("")}>
+              Clear
+            </Button>
+          </div>
+        }
+      />
 
       {!filtered.length ? (
-        <div className="py-12 text-center text-sm text-slate-500">No links found</div>
+        <EmptyState message="No links found" />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {filtered.map((item) => (
             <UrlCard
               key={item.id}
@@ -111,7 +113,7 @@ function UrlCard({
   onDelete: () => void;
 }) {
   return (
-    <article className="flex flex-col rounded-xl border border-slate-800 bg-slate-900/70 p-4 shadow-sm transition hover:border-slate-700 hover:bg-slate-900/60">
+    <article className="flex flex-col rounded-xl border border-slate-800/80 bg-slate-900/70 p-4 shadow-sm transition hover:border-slate-700/80">
       <div className="mb-3 flex items-start justify-between gap-2">
         <StatusBadge item={item} />
         <span className="shrink-0 rounded-lg bg-slate-800/80 px-2.5 py-1 text-xs font-bold text-white">
@@ -133,33 +135,25 @@ function UrlCard({
       </p>
 
       <dl className="mb-4 grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-          <dt className="text-slate-500">Expires</dt>
-          <dd className="mt-0.5 font-medium text-slate-200">
-            {item.expiresAt ? fmtDate(item.expiresAt) : "Never"}
-          </dd>
-        </div>
-        <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-          <dt className="text-slate-500">Created</dt>
-          <dd className="mt-0.5 font-medium text-slate-200">{fmtDate(item.createdAt)}</dd>
-        </div>
+        <InfoCell label="Expires" value={item.expiresAt ? fmtDate(item.expiresAt) : "Never"} />
+        <InfoCell label="Created" value={fmtDate(item.createdAt)} />
       </dl>
 
-      <div className="mt-auto flex flex-wrap gap-1.5 border-t border-slate-800 pt-3">
-        <ActionButton onClick={onCopy}>Copy</ActionButton>
-        <ActionButton onClick={onToggleDetails}>
+      <div className="mt-auto flex flex-wrap gap-1.5 border-t border-slate-800/80 pt-3">
+        <Button size="sm" onClick={onCopy}>Copy</Button>
+        <Button size="sm" onClick={onToggleDetails}>
           {expanded ? "Hide" : "Details"}
-        </ActionButton>
-        <ActionButton onClick={() => onToggleActive(!item.isActive)}>
+        </Button>
+        <Button size="sm" onClick={() => onToggleActive(!item.isActive)}>
           {item.isActive ? "Disable" : "Enable"}
-        </ActionButton>
-        <ActionButton danger onClick={onDelete}>
+        </Button>
+        <Button size="sm" variant="danger-soft" onClick={onDelete}>
           Delete
-        </ActionButton>
+        </Button>
       </div>
 
       {expanded && (
-        <div className="mt-3 rounded-lg border border-slate-700/80 bg-slate-900/60 p-3">
+        <div className="mt-3 rounded-lg border border-slate-700/60 bg-slate-950/40 p-3">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
             Link Info
           </p>
@@ -174,63 +168,16 @@ function UrlCard({
 }
 
 function StatusBadge({ item }: { item: UrlResponse }) {
-  if (!item.isActive) {
-    return <Badge tone="red">Inactive</Badge>;
-  }
+  if (!item.isActive) return <Badge tone="red">Inactive</Badge>;
   if (item.expiresAt && new Date(item.expiresAt) <= new Date()) {
     return <Badge tone="amber">Expired</Badge>;
   }
   return <Badge tone="green">Active</Badge>;
 }
 
-function Badge({
-  children,
-  tone,
-}: {
-  children: React.ReactNode;
-  tone: "green" | "amber" | "red";
-}) {
-  const colors = {
-    green: "bg-emerald-500/15 text-emerald-400",
-    amber: "bg-amber-500/15 text-amber-400",
-    red: "bg-red-500/15 text-red-400",
-  };
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${colors[tone]}`}
-    >
-      {children}
-    </span>
-  );
-}
-
-function ActionButton({
-  children,
-  onClick,
-  danger = false,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  danger?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={
-        danger
-          ? "rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-400 transition hover:bg-red-500/20"
-          : "rounded-md border border-slate-700 bg-slate-800/60 px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:bg-slate-800"
-      }
-    >
-      {children}
-    </button>
-  );
-}
-
 function InfoCell({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-slate-700/60 bg-slate-950/50 px-3 py-2">
+    <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 px-3 py-2">
       <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
       <p className="mt-1 truncate text-sm text-slate-200" title={value}>
         {value}

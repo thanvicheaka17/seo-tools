@@ -5,6 +5,7 @@ import { AppShell } from "~/components/app-shell";
 import { CreateQrForm } from "~/components/qr/create-qr-form";
 import { QrList } from "~/components/qr/qr-list";
 import { useToast } from "~/components/toast";
+import { PageHeader } from "~/components/ui/page-header";
 
 export function QrDashboard() {
   const { showToast } = useToast();
@@ -28,17 +29,16 @@ export function QrDashboard() {
   }, [loadData]);
 
   return (
-    <AppShell>
-      <div className="mb-6 flex justify-end">
-        <button
-          type="button"
-          onClick={() => void loadData()}
-          disabled={loading}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-4 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 disabled:opacity-60"
-        >
-          {loading ? "Refreshing..." : "Refresh"}
-        </button>
-      </div>
+    <AppShell
+      title="QR Codes"
+      description="Generate branded QR codes with analytics"
+    >
+      <PageHeader
+        title="QR Code Generator"
+        description="Create custom QR codes with colors, logos, and download tracking."
+        loading={loading}
+        onRefresh={() => void loadData()}
+      />
 
       <CreateQrForm onCreated={loadData} />
       {loading && !qrCodes.length ? (

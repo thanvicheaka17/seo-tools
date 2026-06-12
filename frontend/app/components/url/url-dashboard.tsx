@@ -6,6 +6,8 @@ import { CreateUrlForm } from "~/components/url/create-url-form";
 import { CountryBreakdown, StatsCards } from "~/components/url/stats-cards";
 import { UrlTable } from "~/components/url/url-table";
 import { useToast } from "~/components/toast";
+import { Alert } from "~/components/ui/alert";
+import { PageHeader } from "~/components/ui/page-header";
 
 export function UrlDashboard() {
   const { showToast } = useToast();
@@ -44,23 +46,18 @@ export function UrlDashboard() {
   }, []);
 
   return (
-    <AppShell>
-      {storageWarning && (
-        <div className="mb-6 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-          {storageWarning}
-        </div>
-      )}
+    <AppShell
+      title="Link Shortener"
+      description="Short URLs with click tracking and geo stats"
+    >
+      <PageHeader
+        title="Link Shortener"
+        description="Create short URLs, track clicks, and view geographic breakdowns."
+        loading={loading}
+        onRefresh={() => void loadData()}
+      />
 
-      <div className="mb-6 flex justify-end">
-        <button
-          type="button"
-          onClick={() => void loadData()}
-          disabled={loading}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-4 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 disabled:opacity-60"
-        >
-          {loading ? "Refreshing..." : "Refresh"}
-        </button>
-      </div>
+      {storageWarning && <Alert tone="warning">{storageWarning}</Alert>}
 
       <StatsCards summary={summary} />
       <CreateUrlForm onCreated={loadData} />
