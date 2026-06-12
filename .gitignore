@@ -1,0 +1,7 @@
+/venv
+/database.db
+/uploads
+__pycache__
+*.envrc
+.env
+frontend

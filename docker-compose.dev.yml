@@ -1,0 +1,46 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: uvicorn main:app --host 0.0.0.0 --port 9000 --reload
+    expose:
+      - "9000"
+    environment:
+      DATABASE_URL: sqlite:////app/database.db
+      API_ROOT_PATH: /api
+    volumes:
+      - ./app:/app/app
+      - ./schemas:/app/schemas
+      - ./database.py:/app/database.py
+      - ./main.py:/app/main.py
+      - ./models.py:/app/models.py
+      - ./uploads:/app/uploads
+      - ./database.db:/app/database.db
+
+  frontend:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 5173"
+    expose:
+      - "5173"
+    environment:
+      VITE_API_PROXY_TARGET: http://api:9000
+    volumes:
+      - ./frontend:/app
+      - frontend-node-modules:/app/node_modules
+    depends_on:
+      - api
+
+  gateway:
+    image: nginx:alpine
+    ports:
+      - "${APP_PORT:-9000}:80"
+    volumes:
+      - ./docker/nginx.dev.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+      - frontend
+
+volumes:
+  frontend-node-modules:

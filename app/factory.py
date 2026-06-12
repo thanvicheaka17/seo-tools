@@ -1,0 +1,41 @@
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+from app.routers import health, qr, urls
+from database import Base, engine, migrate_schema, storage_info
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if storage_info()["ready"]:
+        Base.metadata.create_all(bind=engine)
+        migrate_schema()
+    yield
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title="SEO Tools",
+        description="API for shortening URLs, tracking click statistics, and generating QR codes",
+        version="0.2.0",
+        lifespan=lifespan,
+        root_path=os.environ.get("API_ROOT_PATH", ""),
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
+
+    app.include_router(health.router)
+    app.include_router(qr.router)
+    app.include_router(urls.router)
+
+    return app

@@ -1,0 +1,12 @@
+.git
+.gitignore
+__pycache__
+*.pyc
+venv
+.envrc
+*.db
+frontend
+node_modules
+uploads
+data
+.react-router
