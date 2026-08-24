@@ -8,7 +8,7 @@ export function Input({ label, className = "", id, ...props }: InputProps) {
   const inputEl = (
     <input
       id={inputId}
-      className={`w-full rounded-lg border border-slate-700/80 bg-slate-800/80 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 ${className}`}
+      className={`w-full rounded-md border border-border bg-surface-raised px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle transition focus:border-foreground focus:outline-none focus:ring-1 focus:ring-foreground/20 ${className}`}
       {...props}
     />
   );
@@ -17,7 +17,7 @@ export function Input({ label, className = "", id, ...props }: InputProps) {
 
   return (
     <label className="block">
-      <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500">
+      <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-foreground-subtle">
         {label}
       </span>
       {inputEl}

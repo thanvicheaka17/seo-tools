@@ -7,7 +7,7 @@ from app.config import PLAN_FREE, PLAN_PRO, ROLE_SUPER_ADMIN
 from app.services.roles import is_super_admin
 from models import Plan, Subscription, User
 
-ALL_TOOL_IDS = ("links", "qr", "meta", "sitemap", "keywords")
+ALL_TOOL_IDS = ("links", "qr", "meta", "sitemap", "keywords", "clone", "cloaking", "amp")
 
 DEFAULT_PLANS = (
     {

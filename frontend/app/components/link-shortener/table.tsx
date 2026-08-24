@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
-import { deleteUrl, updateUrl } from "~/lib/api";
-import type { UrlResponse } from "~/lib/types";
+import { deleteShortLink, updateShortLink } from "~/lib/api";
+import type { ShortLinkResponse } from "~/lib/types";
+import { EditLinkModal } from "./form";
+import { useConfirm } from "../confirm-dialog";
 import { useToast } from "../toast";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -8,53 +10,67 @@ import { CardHeader } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
 import { Input } from "../ui/input";
 
-interface UrlTableProps {
-  urls: UrlResponse[];
+interface LinkShortenerTableProps {
+  links: ShortLinkResponse[];
   onChanged: () => Promise<void>;
 }
 
-export function UrlTable({ urls, onChanged }: UrlTableProps) {
+export function LinkShortenerTable({ links, onChanged }: LinkShortenerTableProps) {
   const { showToast } = useToast();
+  const confirm = useConfirm();
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [editingLink, setEditingLink] = useState<ShortLinkResponse | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return urls;
-    return urls.filter(
+    if (!q) return links;
+    return links.filter(
       (item) =>
         item.short_code.toLowerCase().includes(q) ||
         item.original_url.toLowerCase().includes(q),
     );
-  }, [search, urls]);
+  }, [search, links]);
 
   async function handleToggleActive(code: string, isActive: boolean) {
     try {
-      await updateUrl(code, { isActive });
-      showToast(isActive ? "Link enabled" : "Link disabled");
+      await updateShortLink(code, { isActive });
+      showToast(isActive ? "Link enabled" : "Link disabled", "success");
       await onChanged();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Update failed");
+      showToast(err instanceof Error ? err.message : "Update failed", "error");
     }
   }
 
   async function handleDelete(code: string) {
-    if (!window.confirm(`Delete link /${code}?`)) return;
+    const confirmed = await confirm({
+      title: "Delete short link",
+      message: `Delete link /${code}? This cannot be undone.`,
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     try {
-      await deleteUrl(code);
-      showToast("Deleted");
+      await deleteShortLink(code);
+      showToast("Link deleted", "success");
       await onChanged();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Delete failed");
+      showToast(err instanceof Error ? err.message : "Delete failed", "error");
     }
   }
 
   function copyLink(url: string) {
-    void navigator.clipboard.writeText(url).then(() => showToast("Copied!"));
+    void navigator.clipboard.writeText(url).then(() => showToast("Copied to clipboard", "success"));
   }
 
   return (
     <section className="mb-6">
+      <EditLinkModal
+        link={editingLink}
+        onClose={() => setEditingLink(null)}
+        onSaved={onChanged}
+      />
+
       <CardHeader
         action={
           <div className="flex gap-2">
@@ -75,9 +91,9 @@ export function UrlTable({ urls, onChanged }: UrlTableProps) {
       {!filtered.length ? (
         <EmptyState message="No links found" />
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4">
           {filtered.map((item) => (
-            <UrlCard
+            <LinkCard
               key={item.id}
               item={item}
               expanded={expanded === item.short_code}
@@ -87,6 +103,7 @@ export function UrlTable({ urls, onChanged }: UrlTableProps) {
                 )
               }
               onCopy={() => copyLink(item.short_url)}
+              onEdit={() => setEditingLink(item)}
               onToggleActive={(isActive) => handleToggleActive(item.short_code, isActive)}
               onDelete={() => handleDelete(item.short_code)}
             />
@@ -97,26 +114,28 @@ export function UrlTable({ urls, onChanged }: UrlTableProps) {
   );
 }
 
-function UrlCard({
+function LinkCard({
   item,
   expanded,
   onToggleDetails,
   onCopy,
+  onEdit,
   onToggleActive,
   onDelete,
 }: {
-  item: UrlResponse;
+  item: ShortLinkResponse;
   expanded: boolean;
   onToggleDetails: () => void;
   onCopy: () => void;
+  onEdit: () => void;
   onToggleActive: (isActive: boolean) => void;
   onDelete: () => void;
 }) {
   return (
-    <article className="flex flex-col rounded-xl border border-slate-800/80 bg-slate-900/70 p-4 shadow-sm transition hover:border-slate-700/80">
+    <article className="flex flex-col rounded-lg border border-border bg-surface-raised p-4 shadow-sm transition hover:border-border-subtle dark:bg-surface-raised dark:shadow-none">
       <div className="mb-3 flex items-start justify-between gap-2">
         <StatusBadge item={item} />
-        <span className="shrink-0 rounded-lg bg-slate-800/80 px-2.5 py-1 text-xs font-bold text-white">
+        <span className="shrink-0 rounded-lg bg-surface-overlay px-2.5 py-1 text-xs font-bold text-foreground">
           {item.clicks} {item.clicks === 1 ? "click" : "clicks"}
         </span>
       </div>
@@ -125,24 +144,24 @@ function UrlCard({
         href={item.short_url}
         target="_blank"
         rel="noreferrer"
-        className="mb-2 font-mono text-sm font-semibold text-indigo-400 hover:text-indigo-300"
+        className="mb-2 font-mono text-sm font-semibold text-accent hover:text-accent-hover"
       >
         /{item.short_code}
       </a>
 
-      <p className="mb-4 line-clamp-2 text-sm text-slate-400" title={item.original_url}>
+      <p className="mb-4 line-clamp-2 text-sm text-foreground-muted" title={item.original_url}>
         {item.original_url}
       </p>
 
       <dl className="mb-4 grid grid-cols-2 gap-2 text-xs">
-        <InfoCell label="Expires" value={item.expiresAt ? fmtDate(item.expiresAt) : "Never"} />
+        <InfoCell label="Expires" value={item.expiresAt ? fmtDate(item.expiresAt) : "-"} />
         <InfoCell label="Created" value={fmtDate(item.createdAt)} />
       </dl>
 
-      <div className="mt-auto flex flex-wrap gap-1.5 border-t border-slate-800/80 pt-3">
+      <div className="mt-auto flex flex-wrap gap-1.5 border-t border-border pt-3">
         <Button size="sm" onClick={onCopy}>Copy</Button>
-        <Button size="sm" onClick={onToggleDetails}>
-          {expanded ? "Hide" : "Details"}
+        <Button size="sm" variant="secondary" onClick={onEdit}>
+          Edit
         </Button>
         <Button size="sm" onClick={() => onToggleActive(!item.isActive)}>
           {item.isActive ? "Disable" : "Enable"}
@@ -153,8 +172,8 @@ function UrlCard({
       </div>
 
       {expanded && (
-        <div className="mt-3 rounded-lg border border-slate-700/60 bg-slate-950/40 p-3">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="mt-3 rounded-lg border border-border bg-surface-inset p-3">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-foreground-subtle">
             Link Info
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -167,7 +186,7 @@ function UrlCard({
   );
 }
 
-function StatusBadge({ item }: { item: UrlResponse }) {
+function StatusBadge({ item }: { item: ShortLinkResponse }) {
   if (!item.isActive) return <Badge tone="red">Inactive</Badge>;
   if (item.expiresAt && new Date(item.expiresAt) <= new Date()) {
     return <Badge tone="amber">Expired</Badge>;
@@ -177,9 +196,9 @@ function StatusBadge({ item }: { item: UrlResponse }) {
 
 function InfoCell({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 px-3 py-2">
-      <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 truncate text-sm text-slate-200" title={value}>
+    <div className="rounded-lg border border-border bg-surface-inset px-3 py-2">
+      <p className="text-xs uppercase tracking-wide text-foreground-subtle">{label}</p>
+      <p className="mt-1 truncate text-sm text-foreground" title={value}>
         {value}
       </p>
     </div>
@@ -187,6 +206,6 @@ function InfoCell({ label, value }: { label: string; value: string }) {
 }
 
 function fmtDate(val: string | null) {
-  if (!val) return "—";
-  return new Date(val).toLocaleString();
+  if (!val) return "-";
+  return new Date(val).toLocaleDateString();
 }

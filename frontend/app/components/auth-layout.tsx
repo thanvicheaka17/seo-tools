@@ -1,6 +1,25 @@
 import { Link } from "react-router";
 import { getApiBase } from "~/lib/config";
+import { ThemeToggle } from "./theme-toggle";
 import { ToolIcon } from "./ui/icons";
+
+const HIGHLIGHTS = [
+  {
+    title: "Links & tracking",
+    body: "Short URLs with click and geo insights in one place.",
+    accent: "bg-sky-500",
+  },
+  {
+    title: "QR & creative assets",
+    body: "Brand-ready codes for print, packaging, and campaigns.",
+    accent: "bg-amber-500",
+  },
+  {
+    title: "Technical SEO checks",
+    body: "AMP validation and cloaking analysis when speed matters.",
+    accent: "bg-emerald-500",
+  },
+];
 
 export function AuthLayout({
   title,
@@ -14,24 +33,77 @@ export function AuthLayout({
   footer?: React.ReactNode;
 }) {
   return (
-    <div className="relative flex min-h-dvh w-full items-center justify-center bg-slate-950 px-4 font-sans text-slate-100 antialiased">
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -left-40 top-0 h-96 w-96 rounded-full bg-indigo-600/10 blur-3xl" />
-        <div className="absolute -right-40 top-1/3 h-96 w-96 rounded-full bg-violet-600/10 blur-3xl" />
+    <div className="relative min-h-dvh w-full overflow-x-hidden bg-surface font-sans text-foreground antialiased">
+      <div className="landing-grid pointer-events-none absolute inset-0 opacity-50" aria-hidden />
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+        <div className="landing-orb absolute -left-24 top-10 h-72 w-72 rounded-full bg-sky-500/10 blur-3xl" />
+        <div className="landing-orb landing-orb-b absolute -right-16 bottom-10 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl" />
       </div>
 
-      <div className="relative w-full max-w-md rounded-xl border border-slate-800/80 bg-slate-900/70 p-8 shadow-xl backdrop-blur">
-        <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600 shadow-lg shadow-indigo-600/25">
-            <ToolIcon name="logo" className="h-6 w-6 text-white" />
+      <header className="relative z-10 flex h-14 items-center justify-between px-4 sm:px-6 lg:px-8">
+        <Link to="/" className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-brand">
+            <ToolIcon name="logo" className="h-4 w-4 text-brand-contrast" />
           </div>
-          <h1 className="text-xl font-bold text-white">{title}</h1>
-          <p className="mt-1 text-sm text-slate-400">{subtitle}</p>
+          <span className="text-sm font-semibold tracking-tight text-foreground">SEO Toolkit</span>
+        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/"
+            className="hidden rounded-md px-2.5 py-1.5 text-sm text-foreground-muted transition hover:bg-surface-overlay hover:text-foreground sm:inline-flex"
+          >
+            Back to home
+          </Link>
+          <ThemeToggle />
         </div>
+      </header>
 
-        {children}
+      <div className="relative z-10 mx-auto grid min-h-[calc(100dvh-3.5rem)] w-full max-w-8xl lg:grid-cols-2">
+        {/* Brand panel */}
+        <aside className="hidden flex-col justify-center px-8 py-12 lg:flex lg:px-12 xl:px-16">
+          <p className="text-sm font-semibold tracking-tight text-foreground">SEO Toolkit</p>
+          <h2 className="mt-4 max-w-md text-3xl font-semibold tracking-tight text-foreground xl:text-4xl">
+            The workspace for{" "}
+            <span className="text-sky-600 dark:text-sky-400">links</span>,{" "}
+            <span className="text-amber-600 dark:text-amber-400">codes</span>, and{" "}
+            <span className="text-emerald-600 dark:text-emerald-400">technical checks</span>.
+          </h2>
+          <p className="mt-4 max-w-md text-sm leading-relaxed text-foreground-muted">
+            Sign in to open your tools, manage campaigns, and keep SEO workflows in one calm place.
+          </p>
+          <ul className="mt-10 max-w-md space-y-4">
+            {HIGHLIGHTS.map((item) => (
+              <li key={item.title} className="flex gap-3">
+                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-sm ${item.accent}`} />
+                <div>
+                  <p className="text-sm font-medium text-foreground">{item.title}</p>
+                  <p className="mt-0.5 text-sm text-foreground-muted">{item.body}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </aside>
 
-        {footer && <div className="mt-6 text-center text-sm text-slate-400">{footer}</div>}
+        {/* Form panel */}
+        <div className="flex items-center justify-center px-4 py-10 sm:px-6 lg:px-10 lg:py-12">
+          <div className="w-full max-w-md rounded-xl border border-border bg-surface-raised/90 p-6 shadow-lg backdrop-blur-sm sm:p-8 dark:shadow-black/40">
+            <div className="mb-6">
+              <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-md bg-brand lg:hidden">
+                <ToolIcon name="logo" className="h-5 w-5 text-brand-contrast" />
+              </div>
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
+              <p className="mt-2 text-sm leading-relaxed text-foreground-muted">{subtitle}</p>
+            </div>
+
+            {children}
+
+            {footer && (
+              <div className="mt-6 border-t border-border pt-6 text-center text-sm text-foreground-muted">
+                {footer}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -41,7 +113,7 @@ export function GoogleSignInButton() {
   return (
     <a
       href={`${getApiBase()}/auth/google/login`}
-      className="flex w-full items-center justify-center gap-3 rounded-lg border border-slate-700/80 bg-slate-800/60 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+      className="flex w-full items-center justify-center gap-3 rounded-md border border-border bg-surface px-4 py-2.5 text-sm font-medium text-foreground transition hover:bg-surface-overlay"
     >
       <GoogleIcon />
       Continue with Google
@@ -53,10 +125,10 @@ export function AuthDivider() {
   return (
     <div className="relative my-5">
       <div className="absolute inset-0 flex items-center">
-        <div className="w-full border-t border-slate-800" />
+        <div className="w-full border-t border-border" />
       </div>
-      <div className="relative flex justify-center text-xs uppercase">
-        <span className="bg-slate-900/70 px-2 text-slate-500">or</span>
+      <div className="relative flex justify-center text-xs uppercase tracking-wide">
+        <span className="bg-surface-raised px-2 text-foreground-subtle">or</span>
       </div>
     </div>
   );
@@ -97,7 +169,10 @@ export function AuthLink({
   return (
     <p>
       {prompt}{" "}
-      <Link to={to} className="font-medium text-indigo-400 hover:text-indigo-300">
+      <Link
+        to={to}
+        className="font-medium text-sky-600 underline-offset-4 hover:underline dark:text-sky-400"
+      >
         {linkText}
       </Link>
     </p>

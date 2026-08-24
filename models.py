@@ -5,8 +5,8 @@ from sqlalchemy.orm import relationship
 from database import Base
 
 
-class Url(Base):
-    __tablename__ = "urls"
+class ShortLink(Base):
+    __tablename__ = "short_links"
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
@@ -22,29 +22,29 @@ class Url(Base):
     expires_at = Column(DateTime(timezone=True), nullable=True, default=None)
     is_active = Column(Boolean, default=True, nullable=False)
 
-    user = relationship("User", back_populates="urls")
+    user = relationship("User", back_populates="short_links")
     click_events = relationship(
         "Click",
-        back_populates="url",
+        back_populates="short_link",
         cascade="all, delete-orphan",
     )
 
     def __repr__(self):
-        return f"<Url {self.original_url}>"
+        return f"<ShortLink {self.short_code}>"
 
 
 class Click(Base):
     __tablename__ = "clicks"
 
     id = Column(Integer, primary_key=True, index=True)
-    url_id = Column(Integer, ForeignKey("urls.id"), nullable=False, index=True)
+    short_link_id = Column(Integer, ForeignKey("short_links.id"), nullable=False, index=True)
     country_code = Column(String, nullable=True)
     region = Column(String, nullable=True)
     user_agent = Column(String, nullable=True)
     referer = Column(String, nullable=True)
     clicked_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    url = relationship("Url", back_populates="click_events")
+    short_link = relationship("ShortLink", back_populates="click_events")
 
 
 class QRCode(Base):
@@ -132,7 +132,7 @@ class User(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    urls = relationship("Url", back_populates="user", cascade="all, delete-orphan")
+    short_links = relationship("ShortLink", back_populates="user", cascade="all, delete-orphan")
     qr_codes = relationship("QRCode", back_populates="user", cascade="all, delete-orphan")
     subscription = relationship(
         "Subscription",

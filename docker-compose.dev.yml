@@ -33,12 +33,14 @@ services:
       - ./models.py:/app/models.py
       - ./uploads:/app/uploads
       - ./database.db:/app/database.db
+      - ./.amp-validator:/app/.amp-validator
 
   frontend:
     container_name: seo-tools-frontend
     image: node:20-alpine
     working_dir: /app
-    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    # Clear stale route typegen on start (avoids "Failed to load /app/routes/amp.tsx" after HMR).
+    command: sh -c "rm -rf .react-router && npm ci && npm run dev -- --host 0.0.0.0"
     expose:
       - "5173"
     environment:

@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "amphtml-validator": "^1.0.38"
+  }
+}

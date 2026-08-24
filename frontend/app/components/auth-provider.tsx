@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
-import { getMe, login as apiLogin, logout as apiLogout, register as apiRegister, setUnauthorizedHandler } from "~/lib/api";
+import {
+  getMe,
+  login as apiLogin,
+  logout as apiLogout,
+  register as apiRegister,
+  setUnauthorizedHandler,
+} from "~/lib/api";
 import { AuthContext, type AuthContextValue } from "~/lib/auth-context";
 import { canAccessTool as checkToolAccess } from "~/lib/subscription";
 import type { RegisterRequest, SubscriptionResponse, UserResponse } from "~/lib/types";
@@ -22,9 +28,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
-    const me = await getMe();
-    setUser(me.user);
-    setSubscription(me.subscription);
+    try {
+      const me = await getMe();
+      setUser(me.user);
+      setSubscription(me.subscription);
+    } catch {
+      setUser(null);
+      setSubscription(null);
+    }
   }, []);
 
   useEffect(() => {
@@ -40,14 +51,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const login = useCallback(async (email: string, password: string) => {
-    const session = await apiLogin(email, password);
-    setUser(session.user);
+    await apiLogin(email, password);
     await refresh();
   }, [refresh]);
 
   const register = useCallback(async (data: RegisterRequest) => {
-    const session = await apiRegister(data);
-    setUser(session.user);
+    await apiRegister(data);
     await refresh();
   }, [refresh]);
 
@@ -57,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setUser(null);
       setSubscription(null);
-      redirectToLogin(navigate);
+      navigate("/", { replace: true });
     }
   }, [navigate]);
 

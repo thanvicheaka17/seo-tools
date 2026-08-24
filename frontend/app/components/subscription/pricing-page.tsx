@@ -51,7 +51,7 @@ export function PricingPage() {
 
   useEffect(() => {
     if (searchParams.get("success") === "1") {
-      showToast("Payment successful — activating your subscription...");
+      showToast("Payment successful - activating your subscription...");
       void (async () => {
         try {
           await syncSubscription();
@@ -129,20 +129,8 @@ export function PricingPage() {
         onRefresh={() => void loadPlans()}
       />
 
-      {subscription && (
-        <div className="mb-6 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 text-sm text-indigo-200">
-          Current plan: <strong>{subscription.planName}</strong>
-          {subscription.stripeManaged && (
-            <span className="ml-2 text-indigo-300/80">· Billed via Stripe</span>
-          )}
-          {user?.role === "super_admin" && (
-            <span className="ml-2 text-indigo-300/80">(Super admin — full access)</span>
-          )}
-        </div>
-      )}
-
       {loading && !plans.length ? (
-        <div className="py-12 text-center text-sm text-slate-500">Loading plans...</div>
+        <div className="py-12 text-center text-sm text-foreground-muted">Loading plans...</div>
       ) : (
         <div className="grid gap-6 md:grid-cols-2">
           {plans.map((plan) => {
@@ -152,31 +140,31 @@ export function PricingPage() {
             return (
               <article
                 key={plan.slug}
-                className={`rounded-xl border p-6 ${
+                className={`rounded-lg border p-6 ${
                   isPro
-                    ? "border-indigo-500/40 bg-indigo-500/5 ring-1 ring-indigo-500/20"
-                    : "border-slate-800/80 bg-slate-900/40"
+                    ? "border-foreground bg-surface-raised"
+                    : "border-border bg-surface-raised"
                 }`}
               >
                 <div className="mb-4 flex items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-semibold text-white">{plan.name}</h2>
-                    <p className="mt-1 text-sm text-slate-400">{plan.description}</p>
+                    <h2 className="text-lg font-semibold text-foreground">{plan.name}</h2>
+                    <p className="mt-1 text-sm text-foreground-muted">{plan.description}</p>
                   </div>
                   {isCurrent && <Badge tone="indigo">Current</Badge>}
                 </div>
 
-                <p className="mb-4 text-3xl font-bold text-white">
+                <p className="mb-4 text-3xl font-bold text-foreground">
                   {formatPrice(plan.priceCents)}
                   {plan.priceCents > 0 && (
-                    <span className="text-base font-normal text-slate-500">/{plan.billingInterval}</span>
+                    <span className="text-base font-normal text-foreground-subtle">/{plan.billingInterval}</span>
                   )}
                 </p>
 
-                <ul className="mb-6 space-y-2 text-sm text-slate-300">
+                <ul className="mb-6 space-y-2 text-sm text-foreground-muted">
                   {plan.tools.map((tool) => (
                     <li key={tool} className="flex items-center gap-2 capitalize">
-                      <span className="text-emerald-400">✓</span>
+                      <span className="text-emerald-600 dark:text-emerald-400">✓</span>
                       {tool.replace("-", " ")}
                     </li>
                   ))}
@@ -227,13 +215,6 @@ export function PricingPage() {
           })}
         </div>
       )}
-
-      <p className="mt-8 text-center text-xs text-slate-500">
-        {stripeEnabled ? "Secure payments powered by Stripe. " : ""}
-        <Link to="/" className="text-indigo-400 hover:text-indigo-300">
-          Back to dashboard
-        </Link>
-      </p>
     </AppShell>
   );
 }

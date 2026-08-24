@@ -33,9 +33,8 @@ export interface RegisterRequest {
 }
 
 export interface LoginResponse {
-  expiresIn: number;
-  expiresAt: string;
-  user: UserResponse;
+  success: boolean;
+  expires_in: number;
 }
 
 export interface MeResponse {
@@ -72,18 +71,19 @@ export interface HealthResponse {
   message: string | null;
 }
 
-export interface UrlCreate {
+export interface ShortLinkCreate {
   original_url: string;
   expiresAt?: string;
   isActive?: boolean;
 }
 
-export interface UrlUpdate {
+export interface ShortLinkUpdate {
+  original_url?: string;
   isActive?: boolean;
   expiresAt?: string | null;
 }
 
-export interface UrlShortenResponse {
+export interface ShortenLinkResponse {
   id: number;
   short_code: string;
   short_url: string;
@@ -93,7 +93,7 @@ export interface UrlShortenResponse {
   isActive: boolean;
 }
 
-export interface UrlResponse {
+export interface ShortLinkResponse {
   id: number;
   original_url: string;
   short_code: string;
@@ -110,7 +110,7 @@ export interface CountryClickCount {
   count: number;
 }
 
-export interface StatsResponse {
+export interface LinkShortenerStatsResponse {
   total_links: number;
   total_clicks: number;
   active_links: number;
@@ -154,4 +154,217 @@ export interface BillingPortalResponse {
 
 export interface ApiError {
   detail: string | { msg: string }[];
+}
+
+export interface CloneBatchRequest {
+  urls: string[];
+  maxPages?: number;
+  pathOverrides?: Record<string, string>;
+}
+
+export interface CloneSiteResult {
+  hostname: string;
+  outputPath: string;
+  pagesVisited: number;
+  filesDownloaded: number;
+  percent?: number;
+  downloadable?: boolean;
+  error?: string;
+  truncated?: boolean;
+  maxPages?: number;
+  elapsedSeconds?: number;
+}
+
+export interface CloneBatchResponse {
+  ok: boolean;
+  parallel: boolean;
+  maxConcurrent: number;
+  domains: number;
+  results: CloneSiteResult[];
+  totalPagesVisited: number;
+  totalFilesDownloaded: number;
+  grouping: {
+    inputUrlsAfterDedupe: number;
+    distinctSiteGroups: number;
+    groups: Array<{
+      siteKey: string;
+      urlCountInGroup: number;
+      seeds: string[];
+    }>;
+    multiProcess: boolean;
+    note: string;
+  };
+  totalElapsedSeconds?: number;
+}
+
+export type CloneSiteStatus = "waiting" | "running" | "complete" | "error";
+
+export interface CloneSiteProgress {
+  hostname: string;
+  status: CloneSiteStatus;
+  pagesVisited: number;
+  filesDownloaded: number;
+  percent?: number;
+  downloadable?: boolean;
+  error?: string;
+  truncated?: boolean;
+  maxPages?: number;
+  startedAt?: number;
+  completedAt?: number;
+  durationMs?: number;
+}
+
+export type CloneStreamEvent =
+  | { type: "batch_start"; hostnames: string[]; total: number; maxConcurrent: number }
+  | { type: "site_start"; hostname: string; percent?: number }
+  | { type: "site_progress"; hostname: string; pagesVisited: number; filesDownloaded: number; percent: number }
+  | { type: "site_complete"; hostname: string; result: CloneSiteResult }
+  | { type: "batch_complete"; data: CloneBatchResponse }
+  | { type: "error"; detail: string };
+
+export interface CloakingScanResponse {
+  url: string;
+  config: {
+    userAgent: string[];
+    referrer: string[];
+    js: string[];
+  };
+  summary: {
+    status: string;
+    confidence: number;
+    risk: string;
+  };
+  results: Array<{
+    test: string;
+    similarity: number;
+    status: string;
+    reason: string;
+  }>;
+}
+
+export interface AmpSiteInfo {
+  hostname: string;
+  hasIndex: boolean;
+  sizeBytes: number;
+  ampFixed: boolean;
+  ampSizeBytes: number | null;
+}
+
+export interface AmpSitesResponse {
+  sites: AmpSiteInfo[];
+}
+
+export interface AmpValidationIssue {
+  line: number | null;
+  col: number | null;
+  code: string;
+  message: string;
+  severity: string;
+}
+
+export interface AmpFixResult {
+  hostname: string;
+  outputPath: string;
+  assetsCopied: number;
+  assetsMissing: number;
+  htmlSizeBytes: number;
+}
+
+export interface AmpValidationResult {
+  hostname?: string;
+  status: string;
+  message?: string;
+  errors: AmpValidationIssue[];
+  warnings: AmpValidationIssue[];
+  errorCount: number;
+  warningCount: number;
+  fileSizeBytes?: number;
+  ignoredCssCount?: number;
+}
+
+export interface AmpProcessRequest {
+  hostnames: string[];
+  fix?: boolean;
+  validate?: boolean;
+}
+
+export interface AmpSiteProcessResult {
+  hostname: string;
+  fix?: AmpFixResult;
+  validation?: AmpValidationResult;
+  error?: string;
+}
+
+export interface AmpProcessResponse {
+  ok: boolean;
+  total: number;
+  passed: number;
+  failed: number;
+  results: AmpSiteProcessResult[];
+}
+
+export interface AmpUploadResponse extends AmpProcessResponse {
+  sessionId: string;
+  filename?: string;
+  fileType?: string;
+}
+
+export interface AmpInspectUploadResponse {
+  filename: string;
+  fileType: "html" | "zip";
+  sites: string[];
+  totalBytes: number;
+}
+
+export type AmpRunResult =
+  | { mode: "upload"; data: AmpUploadResponse }
+  | { mode: "html"; data: AmpValidationResult };
+
+export type AmpFormAction = "fix-validate" | "fix" | "validate";
+
+export type AmpInputMode = "upload" | "paste";
+
+export interface CloneFormValues {
+  urls: string[];
+}
+
+export type CloneView = "form" | "running";
+
+export interface SiteUrlGroup {
+  hostname: string;
+  urls: string[];
+}
+
+export type Theme = "light" | "dark";
+
+export type ToolStatus = "active" | "coming-soon";
+
+export interface ToolDefinition {
+  id: string;
+  name: string;
+  description: string;
+  path: string;
+  status: ToolStatus;
+  category: "links" | "codes" | "analysis" | "content" | "admin";
+  icon: "link" | "qr" | "search" | "meta" | "sitemap" | "users" | "amp";
+  adminOnly?: boolean;
+}
+
+export interface QrPreviewOptions {
+  content: string;
+  fillColor: string;
+  backColor: string;
+  logoUrl?: string | null;
+  size?: number;
+}
+
+export interface AuthContextValue {
+  user: UserResponse | null;
+  subscription: SubscriptionResponse | null;
+  loading: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  register: (data: RegisterRequest) => Promise<void>;
+  logout: () => Promise<void>;
+  refresh: () => Promise<void>;
+  canAccessTool: (toolId: string) => boolean;
 }

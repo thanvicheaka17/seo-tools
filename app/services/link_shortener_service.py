@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException, Request
 
 from app.config import API_ROOT_PATH, SHORT_LINK_BASE_URL
-from models import Url
+from models import ShortLink
 
 
 def public_base_url(request: Request) -> str:
@@ -16,45 +16,45 @@ def public_base_url(request: Request) -> str:
 
 
 def build_short_url(request: Request, short_code: str) -> str:
-    """Public short link at /{code} — not under /api."""
+    """Public short link at /{code} - not under /api."""
     if SHORT_LINK_BASE_URL:
         return f"{SHORT_LINK_BASE_URL}/{short_code}"
     return f"{public_base_url(request)}/{short_code}"
 
 
-def build_url_item(url: Url, request: Request) -> dict:
+def build_short_link_item(link: ShortLink, request: Request) -> dict:
     return {
-        "id": url.id,
-        "original_url": url.original_url,
-        "short_code": url.short_code,
-        "short_url": build_short_url(request, url.short_code),
-        "clicks": url.clicks,
-        "created_at": url.created_at,
-        "updated_at": url.updated_at,
-        "expires_at": url.expires_at,
-        "is_active": url.is_active,
+        "id": link.id,
+        "original_url": link.original_url,
+        "short_code": link.short_code,
+        "short_url": build_short_url(request, link.short_code),
+        "clicks": link.clicks,
+        "created_at": link.created_at,
+        "updated_at": link.updated_at,
+        "expires_at": link.expires_at,
+        "is_active": link.is_active,
     }
 
 
-def is_url_expired(url: Url) -> bool:
-    if not url.expires_at:
+def is_short_link_expired(link: ShortLink) -> bool:
+    if not link.expires_at:
         return False
 
-    expires_at = url.expires_at
+    expires_at = link.expires_at
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     return expires_at <= datetime.now(timezone.utc)
 
 
-def build_stats_item(url: Url, request: Request) -> dict:
+def build_short_link_stats_item(link: ShortLink, request: Request) -> dict:
     return {
-        **build_url_item(url, request),
-        "is_expired": is_url_expired(url),
-        "click_events": url.click_events,
+        **build_short_link_item(link, request),
+        "is_expired": is_short_link_expired(link),
+        "click_events": link.click_events,
     }
 
 
-def build_stats_summary(items: list[dict]) -> dict:
+def build_short_link_stats_summary(items: list[dict]) -> dict:
     total_clicks = 0
     active_links = 0
     inactive_links = 0
@@ -89,16 +89,16 @@ def build_stats_summary(items: list[dict]) -> dict:
     }
 
 
-def get_link_block_reason(url: Url) -> str | None:
-    if not url.is_active:
+def get_link_block_reason(link: ShortLink) -> str | None:
+    if not link.is_active:
         return "deactivated"
-    if is_url_expired(url):
+    if is_short_link_expired(link):
         return "expired"
     return None
 
 
-def ensure_url_available(url: Url) -> None:
-    reason = get_link_block_reason(url)
+def ensure_short_link_available(link: ShortLink) -> None:
+    reason = get_link_block_reason(link)
     if reason == "deactivated":
         raise HTTPException(status_code=403, detail="This link has been deactivated")
     if reason == "expired":

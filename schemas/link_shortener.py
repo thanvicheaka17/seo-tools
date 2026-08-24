@@ -4,9 +4,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.json_schema import SkipJsonSchema
 
 
-class UrlCreate(BaseModel):
+class ShortLinkCreate(BaseModel):
     model_config = ConfigDict(
-        title="UrlShortenerCreate",
+        title="LinkShortenerCreate",
         populate_by_name=True,
         json_schema_extra={
             "examples": [
@@ -27,14 +27,22 @@ class UrlCreate(BaseModel):
         return value
 
 
-class UrlUpdate(BaseModel):
-    model_config = ConfigDict(title="UrlShortenerUpdate", populate_by_name=True)
+class ShortLinkUpdate(BaseModel):
+    model_config = ConfigDict(title="LinkShortenerUpdate", populate_by_name=True)
 
+    original_url: str | None = None
     is_active: bool | None = Field(default=None, alias="isActive")
     expires_at: datetime | None = Field(default=None, alias="expiresAt")
 
+    @field_validator("expires_at", mode="before")
+    @classmethod
+    def normalize_expires_at(cls, value):
+        if value in ("", None):
+            return None
+        return value
 
-class UrlMeta(BaseModel):
+
+class ShortLinkMeta(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     created_at: datetime | None = Field(serialization_alias="createdAt")
@@ -43,8 +51,8 @@ class UrlMeta(BaseModel):
     is_active: bool = Field(serialization_alias="isActive")
 
 
-class UrlShortenResponse(BaseModel):
-    model_config = ConfigDict(title="UrlShortener", populate_by_name=True)
+class ShortenLinkResponse(BaseModel):
+    model_config = ConfigDict(title="LinkShortenerShorten", populate_by_name=True)
 
     id: int
     short_code: str
@@ -55,8 +63,8 @@ class UrlShortenResponse(BaseModel):
     is_active: bool = Field(serialization_alias="isActive")
 
 
-class ClickResponse(BaseModel):
-    model_config = ConfigDict(title="UrlShortenerClick", from_attributes=True, populate_by_name=True)
+class ShortLinkClickResponse(BaseModel):
+    model_config = ConfigDict(title="LinkShortenerClick", from_attributes=True, populate_by_name=True)
 
     id: int
     country_code: str | None = Field(default=None, serialization_alias="country_code")
@@ -66,8 +74,8 @@ class ClickResponse(BaseModel):
     clicked_at: datetime = Field(serialization_alias="clicked_at")
 
 
-class UrlResponse(BaseModel):
-    model_config = ConfigDict(title="UrlShortenerItem", from_attributes=True, populate_by_name=True)
+class ShortLinkResponse(BaseModel):
+    model_config = ConfigDict(title="LinkShortenerItem", from_attributes=True, populate_by_name=True)
 
     id: int
     original_url: str
@@ -87,8 +95,8 @@ class CountryClickCount(BaseModel):
     count: int
 
 
-class StatsResponse(BaseModel):
-    model_config = ConfigDict(title="UrlShortenerStats", populate_by_name=True)
+class LinkShortenerStatsResponse(BaseModel):
+    model_config = ConfigDict(title="LinkShortenerStats", populate_by_name=True)
 
     total_links: int = Field(serialization_alias="total_links")
     total_clicks: int = Field(serialization_alias="total_clicks")

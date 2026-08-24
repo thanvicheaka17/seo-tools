@@ -12,21 +12,9 @@ export function SuperAdminRoute({ children }: { children: ReactNode }) {
     navigate("/", { replace: true });
   }, [loading, user, navigate]);
 
-  if (loading || !user) {
-    return (
-      <ProtectedRoute>
-        <div />
-      </ProtectedRoute>
-    );
-  }
-
-  if (user.role !== "super_admin") {
-    return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-slate-950 text-slate-400">
-        <p className="text-sm">Redirecting...</p>
-      </div>
-    );
-  }
-
-  return <>{children}</>;
+  return (
+    <ProtectedRoute>
+      {!loading && user?.role === "super_admin" ? children : null}
+    </ProtectedRoute>
+  );
 }

@@ -1,4 +1,5 @@
 import { getApiBase } from "./config";
+import { parseSseBuffer } from "./parse-sse";
 import type {
   DeleteResponse,
   HealthResponse,
@@ -9,17 +10,27 @@ import type {
   SubscriptionResponse,
   QRAnalyticsResponse,
   QRResponse,
-  StatsResponse,
-  UrlCreate,
-  UrlResponse,
-  UrlShortenResponse,
-  UrlUpdate,
+  LinkShortenerStatsResponse,
+  ShortenLinkResponse,
+  ShortLinkCreate,
+  ShortLinkResponse,
+  ShortLinkUpdate,
   UserCreate,
   UserDetailResponse,
   UserUpdate,
   StripeConfigResponse,
   CheckoutResponse,
   BillingPortalResponse,
+  CloneBatchRequest,
+  CloneBatchResponse,
+  CloneStreamEvent,
+  CloakingScanResponse,
+  AmpSitesResponse,
+  AmpProcessRequest,
+  AmpProcessResponse,
+  AmpUploadResponse,
+  AmpInspectUploadResponse,
+  AmpValidationResult,
 } from "./types";
 
 class ApiClientError extends Error {
@@ -52,10 +63,22 @@ async function parseError(res: Response): Promise<string> {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${getApiBase()}${path}`, {
-    credentials: "include",
-    ...init,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${getApiBase()}${path}`, {
+      credentials: "include",
+      ...init,
+      headers: init?.headers,
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error && err.message === "Failed to fetch"
+        ? "Could not reach the server. Check your connection and that the API is running."
+        : err instanceof Error
+          ? err.message
+          : "Network request failed";
+    throw new Error(message);
+  }
 
   if (res.status === 401 && unauthorizedHandler && !path.startsWith("/auth/")) {
     unauthorizedHandler();
@@ -70,7 +93,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-// Auth — JWT stored in httpOnly cookie by the API
+// Auth - session JWT stored in HttpOnly cookie by the API
 export function login(email: string, password: string) {
   return request<LoginResponse>("/auth/login", {
     method: "POST",
@@ -109,33 +132,33 @@ export function getHealth() {
   return request<HealthResponse>("/health");
 }
 
-// URL Shortener
-export function shortenUrl(data: UrlCreate) {
-  return request<UrlShortenResponse>("/shorten", {
+// Link Shortener
+export function shortenLink(data: ShortLinkCreate) {
+  return request<ShortenLinkResponse>("/shorten", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   });
 }
 
-export function getAllUrls() {
-  return request<UrlResponse[]>("/all");
+export function getAllShortLinks() {
+  return request<ShortLinkResponse[]>("/all");
 }
 
-export function getStats(shortCode?: string) {
+export function getShortLinkStats(shortCode?: string) {
   const query = shortCode ? `?short_code=${encodeURIComponent(shortCode)}` : "";
-  return request<StatsResponse>(`/stats${query}`);
+  return request<LinkShortenerStatsResponse>(`/stats${query}`);
 }
 
-export function updateUrl(shortCode: string, data: UrlUpdate) {
-  return request<UrlResponse>(`/${encodeURIComponent(shortCode)}`, {
+export function updateShortLink(shortCode: string, data: ShortLinkUpdate) {
+  return request<ShortLinkResponse>(`/${encodeURIComponent(shortCode)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   });
 }
 
-export function deleteUrl(shortCode: string) {
+export function deleteShortLink(shortCode: string) {
   return request<DeleteResponse>(`/${encodeURIComponent(shortCode)}`, {
     method: "DELETE",
   });
@@ -163,8 +186,36 @@ export function getQrAnalytics(qrId: number) {
   return request<QRAnalyticsResponse[]>(`/qr/${qrId}/analytics`);
 }
 
-export function getQrDownloadUrl(qrId: number) {
-  return `${getApiBase()}/qr/${qrId}/download`;
+async function fetchQrFile(qrId: number, kind: "image" | "download"): Promise<Blob> {
+  const path = kind === "download" ? `/qr/${qrId}/download` : `/qr/${qrId}/image`;
+
+  const res = await fetch(`${getApiBase()}${path}`, {
+    credentials: "include",
+  });
+
+  if (res.status === 401 && unauthorizedHandler) {
+    unauthorizedHandler();
+  }
+
+  if (!res.ok) {
+    throw new ApiClientError(await parseError(res), res.status);
+  }
+
+  return res.blob();
+}
+
+export function fetchQrImage(qrId: number) {
+  return fetchQrFile(qrId, "image");
+}
+
+export async function downloadQrImage(qrId: number, filename = `qr-${qrId}.png`) {
+  const blob = await fetchQrFile(qrId, "download");
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 // Users (super admin)
@@ -244,6 +295,255 @@ export function syncSubscription() {
   return request<SubscriptionResponse>("/subscriptions/sync", {
     method: "POST",
   });
+}
+
+// Website clone
+export function cloneWebsitesBatch(data: CloneBatchRequest) {
+  return request<CloneBatchResponse>("/clone/batch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+}
+
+export async function cloneWebsitesBatchStream(
+  data: CloneBatchRequest,
+  onEvent: (event: CloneStreamEvent) => void,
+): Promise<CloneBatchResponse> {
+  const res = await fetch(`${getApiBase()}/clone/batch/stream`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+
+  if (res.status === 401 && unauthorizedHandler) {
+    unauthorizedHandler();
+  }
+
+  if (!res.ok) {
+    throw new ApiClientError(await parseError(res), res.status);
+  }
+
+  const reader = res.body?.getReader();
+  if (!reader) {
+    throw new ApiClientError("No response stream", 500);
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalResult: CloneBatchResponse | null = null;
+
+  const handleParsed = async (event: CloneStreamEvent) => {
+    await onEvent(event);
+    if (event.type === "batch_complete") {
+      finalResult = event.data;
+    }
+    if (event.type === "error") {
+      throw new ApiClientError(event.detail, 500);
+    }
+    if (
+      event.type === "site_complete" ||
+      event.type === "site_progress" ||
+      event.type === "site_start"
+    ) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (value) {
+      buffer += decoder.decode(value, { stream: true });
+      const parsed = parseSseBuffer(buffer);
+      buffer = parsed.rest;
+      for (const raw of parsed.events) {
+        await handleParsed(raw as CloneStreamEvent);
+      }
+    }
+    if (done) break;
+  }
+
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    const parsed = parseSseBuffer(`${buffer}\n\n`);
+    for (const raw of parsed.events) {
+      await handleParsed(raw as CloneStreamEvent);
+    }
+  }
+
+  if (!finalResult) {
+    throw new ApiClientError("Clone stream ended without a result", 500);
+  }
+
+  return finalResult;
+}
+
+async function fetchAuthenticatedBlob(path: string, init?: RequestInit): Promise<Blob> {
+  const headers = new Headers(init?.headers);
+  if (init?.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const res = await fetch(`${getApiBase()}${path}`, {
+    credentials: "include",
+    ...init,
+    headers,
+  });
+
+  if (res.status === 401 && unauthorizedHandler) {
+    unauthorizedHandler();
+  }
+
+  if (!res.ok) {
+    throw new ApiClientError(await parseError(res), res.status);
+  }
+
+  return res.blob();
+}
+
+function saveBlobAsFile(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+function cloneZipFilename(hostnames: string[]) {
+  if (hostnames.length === 1) {
+    return `clone-${hostnames[0].replace(/[^\w.-]/g, "_")}.zip`;
+  }
+  return "clone-batch.zip";
+}
+
+export async function downloadCloneZip(hostnames: string[]) {
+  if (!hostnames.length) {
+    throw new ApiClientError("No sites to download", 400);
+  }
+
+  const isBatch = hostnames.length > 1;
+  const blob = await fetchAuthenticatedBlob(
+    isBatch
+      ? "/clone/download"
+      : `/clone/download?hostname=${encodeURIComponent(hostnames[0])}`,
+    isBatch
+      ? {
+          method: "POST",
+          body: JSON.stringify({ hostnames }),
+        }
+      : undefined,
+  );
+
+  saveBlobAsFile(blob, cloneZipFilename(hostnames));
+}
+
+// Cloaking checker
+export function scanCloaking(
+  url: string,
+  options?: { userAgent?: string; referrer?: string; js?: string },
+) {
+  const params = new URLSearchParams({ url });
+  if (options?.userAgent) params.set("user_agent", options.userAgent);
+  if (options?.referrer) params.set("referrer", options.referrer);
+  if (options?.js) params.set("js", options.js);
+  return request<CloakingScanResponse>(`/cloaking/scan?${params.toString()}`);
+}
+
+// AMP checker
+export function listAmpSites() {
+  return request<AmpSitesResponse>("/amp/sites");
+}
+
+export function processAmpSites(body: AmpProcessRequest) {
+  return request<AmpProcessResponse>("/amp/process", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function validateAmpHtml(html: string) {
+  return request<AmpValidationResult>("/amp/validate/html", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ html }),
+  });
+}
+
+function ampZipFilename(hostnames: string[]): string {
+  if (hostnames.length === 1) {
+    const safe = hostnames[0].replace(/[^\w.-]/g, "_");
+    return `amp-${safe}.zip`;
+  }
+  return "amp-batch.zip";
+}
+
+export async function downloadAmpZip(hostnames: string[]) {
+  if (!hostnames.length) {
+    throw new ApiClientError("No sites to download", 400);
+  }
+
+  const isBatch = hostnames.length > 1;
+  const blob = await fetchAuthenticatedBlob(
+    isBatch ? "/amp/download" : `/amp/download?hostname=${encodeURIComponent(hostnames[0])}`,
+    isBatch
+      ? {
+          method: "POST",
+          body: JSON.stringify({ hostnames }),
+        }
+      : undefined,
+  );
+
+  saveBlobAsFile(blob, ampZipFilename(hostnames));
+}
+
+export function inspectAmpUpload(file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return request<AmpInspectUploadResponse>("/amp/inspect", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export function uploadAmpFile(
+  file: File,
+  options: { fix?: boolean; validate?: boolean } = {},
+) {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("fix", String(options.fix ?? true));
+  formData.append("validate", String(options.validate ?? true));
+  return request<AmpUploadResponse>("/amp/upload", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function downloadAmpUploadZip(
+  sessionId: string,
+  hostnames: string[] = [],
+) {
+  const isBatch = hostnames.length !== 1;
+  const blob = await fetchAuthenticatedBlob(
+    isBatch
+      ? "/amp/download/upload"
+      : `/amp/download/upload?session_id=${encodeURIComponent(sessionId)}&hostname=${encodeURIComponent(hostnames[0])}`,
+    isBatch
+      ? {
+          method: "POST",
+          body: JSON.stringify({ sessionId, hostnames }),
+        }
+      : undefined,
+  );
+
+  const filename =
+    hostnames.length === 1
+      ? `amp-${hostnames[0].replace(/[^\w.-]/g, "_")}.zip`
+      : "amp-batch.zip";
+  saveBlobAsFile(blob, filename);
 }
 
 export { ApiClientError };

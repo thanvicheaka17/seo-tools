@@ -3,14 +3,16 @@ import { createQr } from "~/lib/api";
 import { COLOR_PRESETS, generateQrPreview } from "~/lib/qr-preview";
 import { useToast } from "../toast";
 import { Button } from "../ui/button";
-import { Card, CardHeader } from "../ui/card";
 import { Input } from "../ui/input";
+import { Modal } from "../ui/modal";
 
-interface CreateQrFormProps {
+interface CreateQrModalProps {
+  open: boolean;
+  onClose: () => void;
   onCreated: () => Promise<void>;
 }
 
-export function CreateQrForm({ onCreated }: CreateQrFormProps) {
+export function CreateQrModal({ open, onClose, onCreated }: CreateQrModalProps) {
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [content, setContent] = useState("");
@@ -23,6 +25,20 @@ export function CreateQrForm({ onCreated }: CreateQrFormProps) {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    if (!open) {
+      setContent("");
+      setFillColor("#000000");
+      setBackColor("#ffffff");
+      setLogo(null);
+      setLogoPreviewUrl(null);
+      setPreviewDataUrl(null);
+      setPreviewLoading(false);
+      setSubmitting(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }, [open]);
+
+  useEffect(() => {
     if (!logo) {
       setLogoPreviewUrl(null);
       return;
@@ -33,6 +49,8 @@ export function CreateQrForm({ onCreated }: CreateQrFormProps) {
   }, [logo]);
 
   useEffect(() => {
+    if (!open) return;
+
     const trimmed = content.trim();
     if (!trimmed) {
       setPreviewDataUrl(null);
@@ -65,7 +83,7 @@ export function CreateQrForm({ onCreated }: CreateQrFormProps) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [content, fillColor, backColor, logoPreviewUrl]);
+  }, [open, content, fillColor, backColor, logoPreviewUrl]);
 
   function clearLogo() {
     setLogo(null);
@@ -84,8 +102,7 @@ export function CreateQrForm({ onCreated }: CreateQrFormProps) {
 
       const result = await createQr(formData);
       showToast(`QR code #${result.id} created`);
-      setContent("");
-      clearLogo();
+      onClose();
       await onCreated();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to create QR code");
@@ -97,13 +114,14 @@ export function CreateQrForm({ onCreated }: CreateQrFormProps) {
   const hasContent = Boolean(content.trim());
 
   return (
-    <Card className="mb-6">
-      <CardHeader
-        title="Generate QR Code"
-        description="Customize colors and logo — preview updates as you edit."
-      />
-
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="xl"
+      title="Generate QR Code"
+      description="Customize colors and logo - preview updates as you edit."
+    >
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
         <form className="space-y-5" onSubmit={handleSubmit}>
           <Input
             label="Content / URL"
@@ -112,10 +130,11 @@ export function CreateQrForm({ onCreated }: CreateQrFormProps) {
             onChange={(e) => setContent(e.target.value)}
             placeholder="https://example.com"
             required
+            autoFocus
           />
 
           <div>
-            <span className="mb-2 block text-xs font-medium uppercase tracking-wide text-slate-500">
+            <span className="mb-2 block text-xs font-medium uppercase tracking-wide text-foreground-subtle">
               Color presets
             </span>
             <div className="flex flex-wrap gap-2">
@@ -130,12 +149,12 @@ export function CreateQrForm({ onCreated }: CreateQrFormProps) {
                   }}
                   className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                     fillColor === preset.fill && backColor === preset.back
-                      ? "border-indigo-500/50 bg-indigo-600/15 text-indigo-300"
-                      : "border-slate-700/80 bg-slate-800/40 text-slate-400 hover:border-slate-600 hover:text-slate-200"
+                      ? "border-foreground bg-surface-overlay text-foreground"
+                      : "border-border bg-surface-overlay text-foreground-muted hover:border-border-subtle hover:text-foreground"
                   }`}
                 >
                   <span
-                    className="h-4 w-4 rounded border border-slate-600"
+                    className="h-4 w-4 rounded border border-border-subtle"
                     style={{
                       background: `linear-gradient(135deg, ${preset.fill} 50%, ${preset.back} 50%)`,
                     }}
@@ -147,20 +166,12 @@ export function CreateQrForm({ onCreated }: CreateQrFormProps) {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <ColorField
-              label="Foreground"
-              value={fillColor}
-              onChange={setFillColor}
-            />
-            <ColorField
-              label="Background"
-              value={backColor}
-              onChange={setBackColor}
-            />
+            <ColorField label="Foreground" value={fillColor} onChange={setFillColor} />
+            <ColorField label="Background" value={backColor} onChange={setBackColor} />
           </div>
 
           <div>
-            <span className="mb-2 block text-xs font-medium uppercase tracking-wide text-slate-500">
+            <span className="mb-2 block text-xs font-medium uppercase tracking-wide text-foreground-subtle">
               Logo (optional)
             </span>
             <div className="flex flex-wrap items-center gap-3">
@@ -172,12 +183,12 @@ export function CreateQrForm({ onCreated }: CreateQrFormProps) {
                   className="sr-only"
                   onChange={(e) => setLogo(e.target.files?.[0] ?? null)}
                 />
-                <span className="inline-flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500">
+                <span className="inline-flex items-center rounded-lg border border-border bg-surface-overlay px-4 py-2 text-sm font-medium text-foreground transition hover:border-border-subtle hover:bg-surface-muted">
                   Choose image
                 </span>
               </label>
               {logo ? (
-                <div className="flex items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-800/40 px-3 py-1.5">
+                <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-overlay px-3 py-1.5">
                   {logoPreviewUrl && (
                     <img
                       src={logoPreviewUrl}
@@ -185,26 +196,31 @@ export function CreateQrForm({ onCreated }: CreateQrFormProps) {
                       className="h-8 w-8 rounded object-cover"
                     />
                   )}
-                  <span className="max-w-[140px] truncate text-sm text-slate-300">
+                  <span className="max-w-[140px] truncate text-sm text-foreground-muted">
                     {logo.name}
                   </span>
                   <button
                     type="button"
                     onClick={clearLogo}
-                    className="text-xs text-slate-500 hover:text-red-400"
+                    className="text-xs text-foreground-subtle hover:text-red-500"
                   >
                     Remove
                   </button>
                 </div>
               ) : (
-                <span className="text-sm text-slate-500">PNG, JPG, or SVG</span>
+                <span className="text-sm text-foreground-muted">PNG, JPG, or SVG</span>
               )}
             </div>
           </div>
 
-          <Button type="submit" variant="primary" size="lg" disabled={submitting || !hasContent}>
-            {submitting ? "Generating..." : "Generate QR"}
-          </Button>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={submitting || !hasContent}>
+              {submitting ? "Generating..." : "Generate QR"}
+            </Button>
+          </div>
         </form>
 
         <QrPreviewPanel
@@ -215,7 +231,7 @@ export function CreateQrForm({ onCreated }: CreateQrFormProps) {
           backColor={backColor}
         />
       </div>
-    </Card>
+    </Modal>
   );
 }
 
@@ -229,13 +245,13 @@ function ColorField({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="rounded-xl border border-slate-800/80 bg-slate-950/40 p-3">
-      <span className="mb-2 block text-xs font-medium uppercase tracking-wide text-slate-500">
+    <div className="rounded-lg border border-border bg-surface-inset p-3">
+      <span className="mb-2 block text-xs font-medium uppercase tracking-wide text-foreground-subtle">
         {label}
       </span>
       <div className="flex items-center gap-3">
         <label
-          className="relative h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-slate-600 shadow-inner"
+          className="relative h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-border-subtle shadow-inner"
           style={{ backgroundColor: value }}
         >
           <input
@@ -257,7 +273,7 @@ function ColorField({
             if (!/^#[0-9A-Fa-f]{6}$/i.test(v)) e.target.value = value;
           }}
           maxLength={7}
-          className="min-w-0 flex-1 rounded-lg border border-slate-700/80 bg-slate-800/80 px-3 py-2 font-mono text-sm text-slate-200 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          className="min-w-0 flex-1 rounded-lg border border-border bg-surface-raised px-3 py-2 font-mono text-sm text-foreground focus:border-foreground focus:outline-none focus:ring-1 focus:ring-foreground/20"
           spellCheck={false}
         />
       </div>
@@ -280,37 +296,36 @@ function QrPreviewPanel({
 }) {
   return (
     <div className="flex flex-col">
-      <span className="mb-3 text-xs font-medium uppercase tracking-wide text-slate-500">
+      <span className="mb-3 text-xs font-medium uppercase tracking-wide text-foreground-subtle">
         Live preview
       </span>
       <div
-        className="relative flex flex-1 flex-col items-center justify-center rounded-xl border border-slate-800/80 p-5"
+        className="relative flex flex-1 flex-col items-center justify-center rounded-lg border border-border p-5"
         style={{ backgroundColor: backColor }}
       >
-        <div className="absolute inset-0 rounded-xl bg-[radial-gradient(circle_at_50%_0%,rgba(99,102,241,0.08),transparent_60%)]" />
 
         {!hasContent ? (
           <div className="relative z-10 flex flex-col items-center gap-3 py-8 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-dashed border-slate-400/40 bg-slate-800/80">
-              <QrPlaceholderIcon className="h-8 w-8 text-slate-400" />
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-dashed border-border bg-surface-overlay/80">
+              <QrPlaceholderIcon className="h-8 w-8 text-foreground-subtle" />
             </div>
-            <p className="text-sm text-slate-500">Enter a URL to see preview</p>
+            <p className="text-sm text-foreground-muted">Enter a URL to see preview</p>
           </div>
         ) : loading && !previewDataUrl ? (
           <div className="relative z-10 flex flex-col items-center gap-3 py-12">
-            <div className="h-10 w-10 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-500" />
-            <p className="text-sm text-slate-500">Updating preview...</p>
+            <div className="h-10 w-10 animate-spin rounded-full border-2 border-border border-t-brand" />
+            <p className="text-sm text-foreground-muted">Updating preview...</p>
           </div>
         ) : previewDataUrl ? (
           <div className="relative z-10">
             <img
               src={previewDataUrl}
               alt="QR code preview"
-              className="h-auto w-full max-w-[220px] rounded-lg shadow-lg ring-1 ring-black/5"
+              className="h-auto w-full max-w-[200px] rounded-lg shadow-lg ring-1 ring-black/5"
             />
             {loading && (
               <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-white/60">
-                <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-500" />
+                <div className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-brand" />
               </div>
             )}
           </div>

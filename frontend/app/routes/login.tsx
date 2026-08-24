@@ -8,6 +8,7 @@ import {
   AuthLink,
   GoogleSignInButton,
 } from "~/components/auth-layout";
+import { Alert } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
@@ -19,7 +20,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 export function meta() {
   return [
-    { title: "Sign in — SEO Toolkit" },
+    { title: "Sign in - SEO Toolkit" },
     { name: "description", content: "Sign in to SEO Toolkit" },
   ];
 }
@@ -68,20 +69,12 @@ export default function LoginPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-slate-950 text-slate-400">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-700 border-t-indigo-500" />
-      </div>
-    );
-  }
-
   if (user) return null;
 
   return (
     <AuthLayout
-      title="SEO Toolkit"
-      subtitle="Sign in to manage your SEO tools"
+      title="Welcome back"
+      subtitle="Sign in to open your SEO tools and pick up where you left off."
       footer={<AuthLink prompt="Don't have an account?" linkText="Create one" to="/register" />}
     >
       {googleEnabled && (
@@ -92,6 +85,12 @@ export default function LoginPage() {
       )}
 
       <form className="space-y-4" onSubmit={handleSubmit}>
+        {error && (
+          <Alert tone="error">
+            {error}
+          </Alert>
+        )}
+
         <Input
           label="Email"
           type="email"
@@ -110,12 +109,6 @@ export default function LoginPage() {
           required
           autoComplete="current-password"
         />
-
-        {error && (
-          <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
-            {error}
-          </p>
-        )}
 
         <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
           {submitting ? "Signing in..." : "Sign in"}

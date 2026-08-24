@@ -8,12 +8,13 @@ import {
   AuthLink,
   GoogleSignInButton,
 } from "~/components/auth-layout";
+import { Alert } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
 export function meta() {
   return [
-    { title: "Create account — SEO Toolkit" },
+    { title: "Create account - SEO Toolkit" },
     { name: "description", content: "Create your SEO Toolkit account" },
   ];
 }
@@ -67,20 +68,12 @@ export default function RegisterPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-slate-950 text-slate-400">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-700 border-t-indigo-500" />
-      </div>
-    );
-  }
-
   if (user) return null;
 
   return (
     <AuthLayout
-      title="Create account"
-      subtitle="Register to use SEO Toolkit"
+      title="Create your account"
+      subtitle="Get access to link shortener, QR codes, cloning, AMP, and cloaking tools."
       footer={<AuthLink prompt="Already have an account?" linkText="Sign in" to="/login" />}
     >
       {googleEnabled && (
@@ -91,6 +84,12 @@ export default function RegisterPage() {
       )}
 
       <form className="space-y-4" onSubmit={handleSubmit}>
+        {error && (
+          <Alert tone="error">
+            {error}
+          </Alert>
+        )}
+
         <Input
           label="Full name (optional)"
           type="text"
@@ -128,12 +127,6 @@ export default function RegisterPage() {
           minLength={8}
           autoComplete="new-password"
         />
-
-        {error && (
-          <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
-            {error}
-          </p>
-        )}
 
         <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
           {submitting ? "Creating account..." : "Create account"}

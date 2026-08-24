@@ -1,15 +1,6 @@
-export type ToolStatus = "active" | "coming-soon";
+import type { ToolDefinition } from "./types";
 
-export interface ToolDefinition {
-  id: string;
-  name: string;
-  description: string;
-  path: string;
-  status: ToolStatus;
-  category: "links" | "codes" | "analysis" | "content" | "admin";
-  icon: "link" | "qr" | "search" | "meta" | "sitemap" | "users";
-  adminOnly?: boolean;
-}
+export type { ToolDefinition, ToolStatus } from "./types";
 
 export const TOOL_CATEGORIES = {
   links: "Link Tools",
@@ -19,13 +10,13 @@ export const TOOL_CATEGORIES = {
   admin: "Administration",
 } as const;
 
-/** Central registry — add new SEO Toolkit here and in routes.ts */
+/** Central registry - add new SEO Toolkit here and in routes.ts */
 export const TOOLS: ToolDefinition[] = [
   {
     id: "links",
     name: "Link Shortener",
     description: "Short URLs with click tracking and geo stats",
-    path: "/",
+    path: "/link-shortener",
     status: "active",
     category: "links",
     icon: "link",
@@ -65,6 +56,33 @@ export const TOOLS: ToolDefinition[] = [
     status: "coming-soon",
     category: "content",
     icon: "search",
+  },
+  {
+    id: "clone",
+    name: "Website Clone",
+    description: "Mirror websites into static offline copies",
+    path: "/clone",
+    status: "active",
+    category: "content",
+    icon: "meta",
+  },
+  {
+    id: "cloaking",
+    name: "Cloaking Checker",
+    description: "Detect SEO cloaking across bots, referrers, and JS",
+    path: "/cloaking",
+    status: "active",
+    category: "analysis",
+    icon: "search",
+  },
+  {
+    id: "amp",
+    name: "AMP Checker",
+    description: "Upload HTML or ZIP archives, convert to AMP, and validate",
+    path: "/amp",
+    status: "active",
+    category: "content",
+    icon: "amp",
   },
   {
     id: "users",

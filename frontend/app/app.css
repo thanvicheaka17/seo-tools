@@ -1,34 +1,285 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: "Geist";
+  src: url("../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2")
+    format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("../node_modules/geist/dist/fonts/geist-sans/Geist-Italic%5Bwght%5D.woff2")
+    format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2")
+    format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif,
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif,
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, "Liberation Mono", "Courier New", monospace;
 
-  /* Brand & surface */
-  --color-brand: #6366f1;
-  --color-brand-hover: #818cf8;
-  --color-surface: #020617;
-  --color-surface-raised: #0f172a;
-  --color-surface-overlay: #1e293b;
-  --color-border: #1e293b;
-  --color-border-subtle: #334155;
+  /* Layout - 8xl is not in Tailwind's default max-width scale (stops at 7xl) */
+  --max-width-8xl: 96rem;
 
-  /* Sidebar */
-  --sidebar-width: 16rem;
+  /* Brand - black accents (Vercel-style) */
+  --color-brand: #000000;
+  --color-brand-hover: #171717;
+  --color-brand-muted: #f4f4f5;
+  --color-brand-foreground: #171717;
+  --color-brand-contrast: #ffffff;
+
+  /* Surfaces - light */
+  --color-surface: #fafafa;
+  --color-surface-raised: #ffffff;
+  --color-surface-overlay: #f4f4f5;
+  --color-surface-muted: #e4e4e7;
+  --color-surface-inset: #f4f4f5;
+
+  /* Text */
+  --color-foreground: #0a0a0a;
+  --color-foreground-muted: #737373;
+  --color-foreground-subtle: #a3a3a3;
+
+  /* Borders */
+  --color-border: #e5e5e5;
+  --color-border-subtle: #d4d4d4;
+
+  /* Accent links */
+  --color-accent: #0a0a0a;
+  --color-accent-hover: #404040;
+}
+
+.dark {
+  --color-brand: #ffffff;
+  --color-brand-hover: #e5e5e5;
+  --color-brand-muted: #171717;
+  --color-brand-foreground: #fafafa;
+  --color-brand-contrast: #000000;
+
+  --color-surface: #000000;
+  --color-surface-raised: #0a0a0a;
+  --color-surface-overlay: #111111;
+  --color-surface-muted: #1a1a1a;
+  --color-surface-inset: #0a0a0a;
+
+  --color-foreground: #ededed;
+  --color-foreground-muted: #a1a1a1;
+  --color-foreground-subtle: #666666;
+
+  --color-border: #262626;
+  --color-border-subtle: #333333;
+
+  --color-accent: #ededed;
+  --color-accent-hover: #ffffff;
+}
+
+html {
+  overflow-x: clip;
 }
 
 html,
 body {
-  @apply min-h-dvh;
-  background-color: var(--color-surface);
+  @apply min-h-dvh bg-surface font-sans text-foreground antialiased;
+  color-scheme: light;
+}
+
+.dark {
   color-scheme: dark;
 }
 
-/* Subtle scrollbar for sidebar */
-.sidebar-scroll::-webkit-scrollbar {
-  width: 4px;
+/* Subtle scrollbar for horizontal nav */
+.nav-scroll::-webkit-scrollbar {
+  height: 4px;
 }
-.sidebar-scroll::-webkit-scrollbar-thumb {
-  background: rgb(51 65 85 / 0.5);
+.nav-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-border-subtle) 50%, transparent);
   border-radius: 9999px;
+}
+
+button:hover {
+  cursor: pointer;
+}
+
+@keyframes clone-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+.clone-progress-indeterminate {
+  animation: clone-progress-slide 1.35s ease-in-out infinite;
+}
+
+/* Landing page motion + color accents */
+.landing-grid {
+  opacity: 0.35;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-border-subtle) 85%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 28px 28px;
+  mask-image: linear-gradient(to bottom, black 40%, transparent 100%);
+}
+
+.dark .landing-grid {
+  opacity: 0.18;
+}
+
+@keyframes landing-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.landing-reveal {
+  animation: landing-reveal 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.landing-reveal-delay-1 {
+  animation-delay: 90ms;
+}
+.landing-reveal-delay-2 {
+  animation-delay: 180ms;
+}
+.landing-reveal-delay-3 {
+  animation-delay: 270ms;
+}
+.landing-reveal-delay-4 {
+  animation-delay: 360ms;
+}
+
+.landing-scroll {
+  opacity: 0;
+  transform: translateY(22px);
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.landing-scroll.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@keyframes landing-orb-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(8px, -12px, 0) scale(1.03);
+  }
+}
+
+.landing-orb {
+  animation: landing-orb-float 10s ease-in-out infinite;
+}
+
+.landing-orb-b {
+  animation-duration: 13s;
+  animation-delay: -3s;
+}
+
+.landing-cta-glow {
+  background: radial-gradient(
+    ellipse 55% 45% at 30% 40%,
+    rgba(14, 165, 233, 0.08),
+    transparent 60%
+  );
+}
+
+.dark .landing-cta-glow {
+  background: radial-gradient(
+    ellipse 55% 45% at 30% 40%,
+    rgba(56, 189, 248, 0.06),
+    transparent 60%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-reveal,
+  .landing-orb {
+    animation: none;
+  }
+
+  .landing-scroll {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .mobile-drawer-backdrop,
+  .mobile-drawer-panel {
+    animation: none;
+  }
+}
+
+/* Mobile nav sidebar */
+@keyframes mobile-drawer-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mobile-drawer-slide {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.mobile-drawer-backdrop {
+  animation: mobile-drawer-fade 0.2s ease-out both;
+}
+
+.mobile-drawer-panel {
+  animation: mobile-drawer-slide 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.landing-showcase-frame {
+  transform: translateY(0);
+  transition: transform 0.35s ease;
+}
+
+.landing-showcase-frame:hover {
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-showcase-frame,
+  .landing-showcase-frame:hover {
+    transform: none;
+    transition: none;
+  }
 }

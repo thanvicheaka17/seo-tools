@@ -1,12 +1,5 @@
 import QRCode from "qrcode";
-
-interface QrPreviewOptions {
-  content: string;
-  fillColor: string;
-  backColor: string;
-  logoUrl?: string | null;
-  size?: number;
-}
+import type { QrPreviewOptions } from "./types";
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {

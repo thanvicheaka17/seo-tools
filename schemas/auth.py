@@ -39,11 +39,8 @@ class UserResponse(BaseModel):
 
 
 class LoginResponse(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    expires_in: int = Field(serialization_alias="expiresIn")
-    expires_at: datetime = Field(serialization_alias="expiresAt")
-    user: UserResponse
+    success: bool = True
+    expires_in: int
 
 
 class MeResponse(BaseModel):

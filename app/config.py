@@ -5,6 +5,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 IS_VERCEL = bool(os.environ.get("VERCEL"))
 UPLOAD_DIR = Path("/tmp/uploads") if IS_VERCEL else BASE_DIR / "uploads"
+CLONED_SITE_DIR = UPLOAD_DIR / "cloned_site"
+AMP_OUTPUT_DIR = UPLOAD_DIR / "amp_output"
+AMP_VALIDATOR_DIR = BASE_DIR / ".amp-validator"
 
 API_ROOT_PATH = os.environ.get("API_ROOT_PATH", "").strip("/")
 SHORT_LINK_BASE_URL = os.environ.get("SHORT_LINK_BASE_URL", "").rstrip("/")
@@ -55,4 +58,9 @@ RESERVED_PATHS = {
     "subscriptions",
     "pricing",
     "webhooks",
+    "clone",
+    "cloaking",
+    "amp",
+    "link-shortener",
+    "not-found",
 }

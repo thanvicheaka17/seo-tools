@@ -1,16 +1,7 @@
 import { createContext, useContext } from "react";
-import type { RegisterRequest, SubscriptionResponse, UserResponse } from "~/lib/types";
+import type { AuthContextValue } from "~/lib/types";
 
-export interface AuthContextValue {
-  user: UserResponse | null;
-  subscription: SubscriptionResponse | null;
-  loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  register: (data: RegisterRequest) => Promise<void>;
-  logout: () => Promise<void>;
-  refresh: () => Promise<void>;
-  canAccessTool: (toolId: string) => boolean;
-}
+export type { AuthContextValue } from "~/lib/types";
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 

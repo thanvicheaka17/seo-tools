@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.config import ADMIN_EMAIL, ROLE_SUPER_ADMIN, ROLE_STAFF
 from app.services.roles import is_super_admin
-from models import QRCode, Url, User
+from models import QRCode, ShortLink, User
 
 
 def get_super_admin(db: Session) -> User | None:
@@ -21,8 +21,8 @@ def backfill_resource_owners(db: Session) -> None:
     if not owner:
         return
 
-    db.query(Url).filter(Url.user_id.is_(None)).update(
-        {Url.user_id: owner.id},
+    db.query(ShortLink).filter(ShortLink.user_id.is_(None)).update(
+        {ShortLink.user_id: owner.id},
         synchronize_session=False,
     )
     db.query(QRCode).filter(QRCode.user_id.is_(None)).update(
@@ -32,20 +32,20 @@ def backfill_resource_owners(db: Session) -> None:
     db.commit()
 
 
-def get_url_for_user(db: Session, short_code: str, user: User) -> Url:
-    query = db.query(Url).filter(Url.short_code == short_code)
+def get_short_link_for_user(db: Session, short_code: str, user: User) -> ShortLink:
+    query = db.query(ShortLink).filter(ShortLink.short_code == short_code)
     if not is_super_admin(user):
-        query = query.filter(Url.user_id == user.id)
-    url = query.first()
-    if not url:
-        raise HTTPException(status_code=404, detail="URL not found")
-    return url
+        query = query.filter(ShortLink.user_id == user.id)
+    link = query.first()
+    if not link:
+        raise HTTPException(status_code=404, detail="Short link not found")
+    return link
 
 
-def list_urls_for_user(db: Session, user: User) -> list[Url]:
-    query = db.query(Url)
+def list_short_links_for_user(db: Session, user: User) -> list[ShortLink]:
+    query = db.query(ShortLink)
     if not is_super_admin(user):
-        query = query.filter(Url.user_id == user.id)
+        query = query.filter(ShortLink.user_id == user.id)
     return query.all()
 
 

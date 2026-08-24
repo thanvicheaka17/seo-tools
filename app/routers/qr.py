@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.orm import Session
+import os
 
 from app.dependencies.subscription import require_tool_access
 from app.services.ownership import get_qr_for_user, list_qr_codes_for_user
@@ -17,6 +18,13 @@ from models import QRAnalytics, QRCode, User
 from schemas import QRAnalyticsResponse, QRResponse
 
 router = APIRouter(prefix="/qr", tags=["QRGenerator"])
+
+
+def _qr_file_response(qr: QRCode) -> FileResponse:
+    path = resolve_image_path(qr.image_path)
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="QR image file not found")
+    return FileResponse(path, media_type="image/png")
 
 
 @router.post("", response_model=QRResponse)
@@ -56,6 +64,17 @@ def get_all_qr_codes(
     return list_qr_codes_for_user(db, user)
 
 
+@router.get("/{qr_id}/image")
+def get_qr_image(
+    qr_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_tool_access("qr")),
+):
+    """Return QR PNG for in-app preview (does not increment download counter)."""
+    qr = get_qr_for_user(db, qr_id, user)
+    return _qr_file_response(qr)
+
+
 @router.get("/{qr_id}/download")
 def download_qr(
     qr_id: int,
@@ -69,7 +88,7 @@ def download_qr(
     qr.downloads += 1
     db.commit()
 
-    return FileResponse(resolve_image_path(qr.image_path), media_type="image/png")
+    return _qr_file_response(qr)
 
 
 @router.delete("/{qr_id}")
@@ -129,7 +148,7 @@ def redirect_qr(
         return {
             "id": qr.id,
             "destination": destination,
-            "message": "Preview only — real scans redirect to destination",
+            "message": "Preview only - real scans redirect to destination",
         }
 
     return RedirectResponse(destination, status_code=307)

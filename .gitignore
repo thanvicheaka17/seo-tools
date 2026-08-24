@@ -4,3 +4,7 @@
 __pycache__
 *.envrc
 .env
+*.zip
+*.db
+.amp-validator/node_modules/
+.venv/

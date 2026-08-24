@@ -32,14 +32,6 @@ from schemas.auth import (
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
 
-def _login_payload(response, user) -> dict:
-    session = attach_auth_cookie(response, user.id)
-    return {
-        **session,
-        "user": user_to_dict(user),
-    }
-
-
 @router.post("/register", response_model=LoginResponse)
 def register(data: RegisterRequest, response: Response, db: Session = Depends(get_db)):
     try:
@@ -47,7 +39,7 @@ def register(data: RegisterRequest, response: Response, db: Session = Depends(ge
         ensure_user_subscription(db, user)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return _login_payload(response, user)
+    return {"success": True, **attach_auth_cookie(response, user.id)}
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -55,14 +47,20 @@ def login(data: LoginRequest, response: Response, db: Session = Depends(get_db))
     user = authenticate_user(db, data.email, data.password)
     if not user:
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    return _login_payload(response, user)
+    return {"success": True, **attach_auth_cookie(response, user.id)}
 
 
 @router.post("/logout")
 def logout(response: Response):
-    from app.config import ACCESS_TOKEN_COOKIE_NAME
+    from app.config import ACCESS_TOKEN_COOKIE_NAME, COOKIE_SECURE
 
-    response.delete_cookie(key=ACCESS_TOKEN_COOKIE_NAME, path="/")
+    response.delete_cookie(
+        key=ACCESS_TOKEN_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=COOKIE_SECURE,
+    )
     return {"message": "Logged out"}
 
 
