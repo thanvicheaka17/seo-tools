@@ -1,0 +1,109 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> select this repo.
+# Only seo-tools is public; it routes to the private api and frontend services.
+services:
+  - type: web
+    name: seo-tools
+    runtime: docker
+    plan: 0.5c-512mb
+    region: singapore
+    dockerfilePath: ./docker/gateway.render.Dockerfile
+    dockerContext: .
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: API_HOST
+        fromService:
+          type: pserv
+          name: seo-tools-api
+          property: host
+      - key: FRONTEND_HOST
+        fromService:
+          type: pserv
+          name: seo-tools-frontend
+          property: host
+
+  - type: pserv
+    name: seo-tools-frontend
+    runtime: docker
+    plan: 0.5c-512mb
+    region: singapore
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: VITE_API_URL
+        value: /api
+
+  - type: pserv
+    name: seo-tools-api
+    runtime: docker
+    plan: 1c-2g # runs Chromium/Camoufox; 512 MB is not enough
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    disk:
+      name: seo-tools-data
+      mountPath: /app/data
+      sizeGB: 10
+    envVars:
+      - key: PORT
+        value: "9000"
+      - key: API_ROOT_PATH
+        value: /api
+      - key: DATABASE_URL
+        value: sqlite:////app/data/database.db
+      - key: UPLOAD_DIR
+        value: /app/data/uploads
+
+      - key: SECRET_KEY
+        generateValue: true
+      - key: JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "480"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Public URL of the seo-tools service, no trailing slash
+      - key: PUBLIC_APP_URL
+        sync: false
+
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRO_PRICE_ID
+        sync: false
+
+      - key: CLONE_USE_PROXY
+        value: "0"
+      - key: CLONE_CF_FIRST_PAGE_RETRIES
+        value: "6"
+      - key: CLONE_CF_MAX_CONCURRENT
+        value: "1"
+
+      # Optional: add in the dashboard when needed
+      # GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+      # CLONE_PROXY_SERVER, CLONE_PROXY_USERNAME, CLONE_PROXY_PASSWORD
+      # CLONE_FLARESOLVERR_URL=http://<flaresolverr internal host>:8191
+
+  # Optional: helps clone Cloudflare-protected sites. Adds another 2 GB service.
+  # After it deploys, set CLONE_FLARESOLVERR_URL on seo-tools-api.
+  # - type: pserv
+  #   name: seo-tools-flaresolverr
+  #   runtime: image
+  #   image:
+  #     url: ghcr.io/flaresolverr/flaresolverr:latest
+  #   plan: 1c-2g
+  #   region: singapore
+  #   envVars:
+  #     - key: PORT
+  #       value: "8191"
+  #     - key: LOG_LEVEL
+  #       value: info
+  #     - key: DISABLE_MEDIA
+  #       value: "true"
