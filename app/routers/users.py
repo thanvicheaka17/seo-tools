@@ -27,8 +27,8 @@ def _user_detail(user: User) -> dict:
     }
 
 
-@router.get("", response_model=list[UserDetailResponse])
-@router.get("/all", response_model=list[UserDetailResponse], include_in_schema=False)  # browser address; the bare path is a page
+@router.get("", response_model=list[UserDetailResponse], include_in_schema=False)  # a page in the browser
+@router.get("/all", response_model=list[UserDetailResponse])
 def get_users(
     db: Session = Depends(get_db),
     _admin: User = Depends(require_super_admin),
@@ -52,8 +52,8 @@ def get_user_by_id(
     return _user_detail(user)
 
 
-@router.post("", response_model=UserDetailResponse, status_code=201)
-@router.post("/all", response_model=UserDetailResponse, status_code=201, include_in_schema=False)  # browser address; the bare path is a page
+@router.post("", response_model=UserDetailResponse, status_code=201, include_in_schema=False)  # a page in the browser
+@router.post("/all", response_model=UserDetailResponse, status_code=201)
 def create_user_account(
     data: UserCreate,
     db: Session = Depends(get_db),

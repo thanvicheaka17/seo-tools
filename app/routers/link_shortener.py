@@ -97,6 +97,8 @@ def get_short_link_stats(
 
 
 def _app_not_found_redirect(request: Request):
+    if not prefers_html(request):
+        raise HTTPException(status_code=404, detail="Short link not found")
     return RedirectResponse(url=f"{public_base_url(request)}/not-found", status_code=302)
 
 
@@ -127,6 +129,10 @@ def redirect_short_link(short_code: str, request: Request, db: Session = Depends
     block_reason = get_link_block_reason(link)
     if block_reason:
         return _link_error_response(request, block_reason, short_code)
+
+    # API clients (e.g. /docs) get JSON; only real visits redirect and count.
+    if not prefers_html(request):
+        return {"short_code": link.short_code, "original_url": link.original_url}
 
     link.clicks += 1
 

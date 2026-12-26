@@ -7,7 +7,7 @@ from database import storage_info
 router = APIRouter(tags=["System"])
 
 
-@router.get("/")
+@router.get("/", include_in_schema=False)
 def home():
     return {
             "status" : "ok",

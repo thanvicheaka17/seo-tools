@@ -1,8 +1,9 @@
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.routers import amp, auth, cloaking, clone, health, ip_checker, link_shortener, qr, subscriptions, users
@@ -48,15 +49,20 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 
+    @app.exception_handler(Exception)
+    async def unhandled_error(_request: Request, _exc: Exception) -> JSONResponse:
+        # The traceback is still logged; the default body would be plain text.
+        return JSONResponse({"detail": "Internal server error"}, status_code=500)
+
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(subscriptions.router)
     app.include_router(users.router)
     app.include_router(qr.router)
+    app.include_router(ip_checker.router)  # before /{short_code}, which would match /ip
     app.include_router(link_shortener.router)
     app.include_router(clone.router)
     app.include_router(cloaking.router)
     app.include_router(amp.router)
-    app.include_router(ip_checker.router)
 
     return app

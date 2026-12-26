@@ -13,6 +13,7 @@ from app.services.qr_service import (
     resolve_image_path,
     save_logo,
 )
+from app.utils.request_helpers import prefers_html
 from database import get_db
 from models import QRAnalytics, QRCode, User
 from schemas import QRAnalyticsResponse, QRResponse
@@ -27,8 +28,8 @@ def _qr_file_response(qr: QRCode) -> FileResponse:
     return FileResponse(path, media_type="image/png")
 
 
-@router.post("", response_model=QRResponse)
-@router.post("/all", response_model=QRResponse, include_in_schema=False)  # browser address; the bare path is a page
+@router.post("", response_model=QRResponse, include_in_schema=False)  # a page in the browser
+@router.post("/all", response_model=QRResponse)
 async def create_qr(
     content: str = Form(...),
     fill_color: str = Form("black"),
@@ -57,8 +58,8 @@ async def create_qr(
     return qr
 
 
-@router.get("", response_model=list[QRResponse])
-@router.get("/all", response_model=list[QRResponse], include_in_schema=False)  # browser address; the bare path is a page
+@router.get("", response_model=list[QRResponse], include_in_schema=False)  # a page in the browser
+@router.get("/all", response_model=list[QRResponse])
 def get_all_qr_codes(
     db: Session = Depends(get_db),
     user: User = Depends(require_tool_access("qr")),
@@ -141,10 +142,14 @@ def redirect_qr(
 
     qr = get_qr_or_404(db, qr_id)
 
+    destination = normalize_url(qr.content)
+
+    # API clients (e.g. /docs) get JSON; only real scans redirect and count.
+    if not preview and not prefers_html(request):
+        return {"id": qr.id, "destination": destination}
+
     record_qr_event(db, qr, request)
     db.commit()
-
-    destination = normalize_url(qr.content)
 
     if preview:
         return {
