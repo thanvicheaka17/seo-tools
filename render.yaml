@@ -5,7 +5,7 @@ services:
     runtime: docker
     plan: 1c-2g # runs Chromium/Camoufox; 512 MB is not enough
     region: singapore
-    dockerfilePath: ./docker/render.Dockerfile
+    dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/health
     disk:
