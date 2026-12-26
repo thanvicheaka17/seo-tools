@@ -9,10 +9,14 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/api": {
+      "/preview/": {
         target: process.env.VITE_API_PROXY_TARGET ?? "http://localhost:9000",
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ""),
+        rewrite: (path) => path.replace(/^\/preview/, "/clone/preview"),
+      },
+      "^/((clone|cloaking|amp|qr|users|auth|subscriptions|ip)/.+|(ip|all|stats|shorten|plans|health)(\\?.*)?$)": {
+        target: process.env.VITE_API_PROXY_TARGET ?? "http://localhost:9000",
+        changeOrigin: true,
       },
     },
   },

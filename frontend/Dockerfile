@@ -9,9 +9,9 @@ WORKDIR /app
 RUN npm ci --omit=dev
 
 FROM node:20-alpine AS build-env
-# Relative /api works behind nginx (docker compose). On Railway, pass your API
+# Empty (same host) works behind nginx (docker compose). On Railway, pass your API
 # service public URL as a build arg, e.g. https://your-api.up.railway.app
-ARG VITE_API_URL=/api
+ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
 COPY . /app/
 COPY --from=development-dependencies-env /app/node_modules /app/node_modules

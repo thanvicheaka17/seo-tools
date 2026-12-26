@@ -16,7 +16,7 @@ def public_base_url(request: Request) -> str:
 
 
 def build_short_url(request: Request, short_code: str) -> str:
-    """Public short link at /{code} - not under /api."""
+    """Public short link at /{code}."""
     if SHORT_LINK_BASE_URL:
         return f"{SHORT_LINK_BASE_URL}/{short_code}"
     return f"{public_base_url(request)}/{short_code}"

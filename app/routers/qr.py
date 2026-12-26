@@ -28,6 +28,7 @@ def _qr_file_response(qr: QRCode) -> FileResponse:
 
 
 @router.post("", response_model=QRResponse)
+@router.post("/all", response_model=QRResponse, include_in_schema=False)  # browser address; the bare path is a page
 async def create_qr(
     content: str = Form(...),
     fill_color: str = Form("black"),
@@ -57,6 +58,7 @@ async def create_qr(
 
 
 @router.get("", response_model=list[QRResponse])
+@router.get("/all", response_model=list[QRResponse], include_in_schema=False)  # browser address; the bare path is a page
 def get_all_qr_codes(
     db: Session = Depends(get_db),
     user: User = Depends(require_tool_access("qr")),

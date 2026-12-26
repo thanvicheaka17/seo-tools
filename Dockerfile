@@ -5,7 +5,6 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
-ENV VITE_API_URL=/api
 RUN npm run build && npm prune --omit=dev
 
 FROM mcr.microsoft.com/playwright/python:v1.49.1-jammy
@@ -51,7 +50,6 @@ RUN sed -i \
 # Mount the Render disk at /app/data to keep the database and uploads.
 ENV DATABASE_URL=sqlite:////app/data/database.db \
     UPLOAD_DIR=/app/data/uploads \
-    API_ROOT_PATH=/api \
     COOKIE_SECURE=true
 
 EXPOSE 10000

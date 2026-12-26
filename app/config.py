@@ -61,6 +61,7 @@ RESERVED_PATHS = {
     "pricing",
     "webhooks",
     "clone",
+    "preview",
     "cloaking",
     "amp",
     "link-shortener",

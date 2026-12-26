@@ -11,7 +11,6 @@ services:
       - "9000"
     environment:
       DATABASE_URL: sqlite:////app/database.db
-      API_ROOT_PATH: /api
       SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-480}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}

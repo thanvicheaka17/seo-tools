@@ -172,14 +172,14 @@ export function deleteShortLink(shortCode: string) {
 
 // QR Generator
 export function createQr(formData: FormData) {
-  return request<QRResponse>("/qr", {
+  return request<QRResponse>("/qr/all", {
     method: "POST",
     body: formData,
   });
 }
 
 export function getAllQrCodes() {
-  return request<QRResponse[]>("/qr");
+  return request<QRResponse[]>("/qr/all");
 }
 
 export function deleteQr(qrId: number) {
@@ -226,11 +226,11 @@ export async function downloadQrImage(qrId: number, filename = `qr-${qrId}.png`)
 
 // Users (super admin)
 export function getUsers() {
-  return request<UserDetailResponse[]>("/users");
+  return request<UserDetailResponse[]>("/users/all");
 }
 
 export function createUser(data: UserCreate) {
-  return request<UserDetailResponse>("/users", {
+  return request<UserDetailResponse>("/users/all", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -505,9 +505,12 @@ export async function downloadCloneZip(hostnames: string[]) {
   saveBlobAsFile(blob, cloneZipFilename(hostnames));
 }
 
-/** URL that previews a cloned site, e.g. `/api/clone/preview/example.com/index.html`. */
+/** URL that previews a cloned site, e.g. `/preview/example.com/index.html`. */
 export function clonePreviewUrl(hostname: string) {
-  return `${getApiBase()}/clone/preview/${encodeURIComponent(hostname)}/index.html`;
+  const base = getApiBase();
+  // The gateway maps /preview/ to the API; a direct API URL has no such alias.
+  const root = base ? `${base}/clone/preview` : "/preview";
+  return `${root}/${encodeURIComponent(hostname)}/index.html`;
 }
 
 /** Open a cloned site in a new tab (authenticated by the session cookie). */

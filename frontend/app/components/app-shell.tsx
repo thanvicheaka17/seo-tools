@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { useAuth } from "~/lib/auth-context";
-import { getApiBase } from "~/lib/config";
 import { TOOL_CATEGORIES, TOOLS } from "~/lib/tools";
 import type { ToolDefinition } from "~/lib/types";
 import { ThemeToggle } from "./theme-toggle";
@@ -331,16 +330,6 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
               {user ? (
                 <>
                   <p className="truncate px-3 py-2 text-xs text-foreground-subtle">{user.email}</p>
-                  <a
-                    href={`${getApiBase()}/docs`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-2 rounded-md px-3 py-2.5 text-sm text-foreground-muted hover:bg-surface-overlay"
-                    onClick={closeMenus}
-                  >
-                    <ToolIcon name="external" className="h-4 w-4" />
-                    API Docs
-                  </a>
                   <button
                     type="button"
                     className="flex w-full items-center rounded-md px-3 py-2.5 text-sm text-foreground-muted hover:bg-surface-overlay"

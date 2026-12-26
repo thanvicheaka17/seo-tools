@@ -15,8 +15,7 @@ Open **http://localhost:9000** (or `http://0.0.0.0:9000`):
 | `/` | Frontend dashboard |
 | `/qr` | QR generator UI |
 | `/api/health` | API health check |
-| `/api/shorten` | Create short link |
-| `/docs` or `/api/docs` | API documentation (Swagger UI) |
+| `/docs` | API documentation (dev mode only) |
 | `/{short_code}` | Short link redirect |
 
 Change the port in `.env`:

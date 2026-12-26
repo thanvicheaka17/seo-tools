@@ -1,4 +1,4 @@
-# Render Blueprint: one service, one URL (frontend at /, API at /api).
+# Render Blueprint: one service, one URL (frontend and API share it).
 services:
   - type: web
     name: seo-tools

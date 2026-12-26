@@ -1,5 +1,4 @@
 import { Link } from "react-router";
-import { getApiBase } from "~/lib/config";
 import { ToolIcon } from "./ui/icons";
 
 const PRODUCT_LINKS = [
@@ -79,17 +78,6 @@ export function SiteFooter() {
               Resources
             </p>
             <ul className="mt-4 space-y-2.5">
-              <li>
-                <a
-                  href={`${getApiBase()}/docs`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-sm text-foreground-muted transition hover:text-foreground"
-                >
-                  API Docs
-                  <ToolIcon name="external" className="h-3.5 w-3.5" />
-                </a>
-              </li>
               <li>
                 <Link
                   to="/pricing"

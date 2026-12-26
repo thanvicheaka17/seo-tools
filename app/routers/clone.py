@@ -231,6 +231,7 @@ async def download_clone_batch(
 
 # --- Preview -----------------------------------------------------------------
 # URL shape: /clone/preview/<hostname>/<path>, e.g. /clone/preview/example.com/index.html
+# nginx publishes it to browsers as /preview/<hostname>/<path>.
 #
 # Cloned pages run third-party JavaScript, so every response is sandboxed (CSP
 # ``sandbox`` without allow-same-origin): the page gets an opaque origin and
