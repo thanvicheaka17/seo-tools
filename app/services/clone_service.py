@@ -1203,6 +1203,35 @@ def _follow_document_redirects(
     return current, body, last_res
 
 
+def _cf_retry_window_seconds() -> float:
+    """No new clearance retry starts after this long (env: CLONE_CF_RETRY_WINDOW_SECONDS)."""
+    return max(0.0, float(os.getenv("CLONE_CF_RETRY_WINDOW_SECONDS", "240")))
+
+
+def _container_memory_limit_mb() -> int | None:
+    """Memory limit of this container in MB, or None when unlimited/unknown."""
+    for path in (
+        "/sys/fs/cgroup/memory.max",
+        "/sys/fs/cgroup/memory/memory.limit_in_bytes",
+    ):
+        try:
+            with open(path) as fh:
+                raw = fh.read().strip()
+        except OSError:
+            continue
+        if raw.isdigit() and int(raw) < 1 << 50:  # cgroup v1 "unlimited" is ~2**63
+            return int(raw) // (1024 * 1024)
+        return None
+    return None
+
+
+def _enough_memory_for_browser() -> bool:
+    """A browser in a small container gets the whole API killed, so don't start one."""
+    limit = _container_memory_limit_mb()
+    needed = int(os.getenv("CLONE_BROWSER_MIN_MEMORY_MB", "1500"))
+    return limit is None or limit >= needed
+
+
 def _cf_first_page_retries() -> int:
     """Retries only used on confirmed Cloudflare challenge sites."""
     return max(1, int(os.getenv("CLONE_CF_FIRST_PAGE_RETRIES", "6")))
@@ -1397,10 +1426,16 @@ def _await_cf_clearance_then_http(
 
     retries = _cf_first_page_retries()
     seed = seeds[0]
+    deadline = _time.monotonic() + _cf_retry_window_seconds()
 
     for attempt in range(retries):
         if attempt > 0:
             pause = min(45.0, 8.0 * attempt)
+            if _time.monotonic() + pause > deadline:
+                logger.info(
+                    "CF retry window used up for %s after %s attempts", seed, attempt
+                )
+                break
             logger.info(
                 "CF clearance wait %s/%s for %s (sleep %.0fs)",
                 attempt + 1,
@@ -1455,6 +1490,14 @@ def _await_cf_clearance_then_http(
 def _run_cf_clone_path(ctx: _CrawlContext, seeds: list[str], max_pages: int) -> None:
     """Cloudflare-only path: wait for first successful download (retries + redirects)."""
     if _await_cf_clearance_then_http(ctx, seeds, max_pages):
+        return
+
+    if not _enough_memory_for_browser():
+        logger.warning(
+            "Skipping browser crawl: container has only %s MB of memory",
+            _container_memory_limit_mb(),
+        )
+        ctx.blocked_reason = "cloudflare_challenge:low_memory"
         return
 
     # Always try Camoufox when HTTP/FlareSolverr clearance failed — previously
@@ -1613,6 +1656,13 @@ def _run_clone_same_host(
                     "Whitelist this server's IP in Cloudflare, or try again later."
                     f"{suffix}"
                 )
+            elif detail == "low_memory":
+                result["error"] = (
+                    "This site is protected by a Cloudflare challenge, and this "
+                    "server has too little memory to open it in a browser "
+                    "(2 GB recommended). If you own the site, allow this server "
+                    "in Cloudflare."
+                )
             elif "browser_closed" in (detail or ""):
                 result["error"] = (
                     "The browser session crashed while waiting for Cloudflare. "
@@ -1621,9 +1671,9 @@ def _run_clone_same_host(
                 )
             else:
                 result["error"] = (
-                    "Cloudflare Challenge could not be cleared after waiting for "
-                    "the first page. Check `docker logs seo-tools-flaresolverr`, "
-                    "or whitelist this server's IP."
+                    "Cloudflare is blocking automated access to this site, so it "
+                    "was not cloned. If you own the site, allow this server in "
+                    "Cloudflare and try again."
                     f"{suffix}"
                 )
         elif pages_saved == 0 and files_on_disk == 0:

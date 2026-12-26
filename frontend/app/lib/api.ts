@@ -439,7 +439,7 @@ async function readCloneEventStream(
 
   if (!finalResult) {
     // 502: connection dropped before the end (callers may reconnect).
-    throw new ApiClientError("Clone stream ended without a result", 502);
+    throw new ApiClientError("The server stopped before the clone finished. It may have restarted or run out of memory.", 502);
   }
 
   return finalResult;
