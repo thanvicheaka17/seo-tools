@@ -13,6 +13,7 @@ class CloneSiteResult(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     hostname: str
+    final_hostname: str | None = Field(None, serialization_alias="finalHostname")
     output_path: str = Field(serialization_alias="outputPath")
     pages_visited: int = Field(serialization_alias="pagesVisited")
     files_downloaded: int = Field(serialization_alias="filesDownloaded")

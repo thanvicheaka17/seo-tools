@@ -216,9 +216,10 @@ def cancel_subscription(db: Session, user: User) -> Subscription:
         raise ValueError("No active subscription")
 
     if subscription.stripe_subscription_id and is_stripe_configured():
-        cancel_stripe_subscription(db, user)
-        db.refresh(subscription)
-        return subscription
+        if cancel_stripe_subscription(db, user):
+            db.refresh(subscription)
+            return subscription
+        subscription.stripe_subscription_id = None
 
     free_plan = get_plan_by_slug(db, PLAN_FREE)
     if not free_plan:

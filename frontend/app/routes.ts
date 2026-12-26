@@ -6,6 +6,7 @@ export default [
   route("qr", "routes/qr.tsx"),
   route("clone", "routes/clone.tsx"),
   route("cloaking", "routes/cloaking.tsx"),
+  route("ip-checker", "routes/ip-checker.tsx"),
   route("amp", "routes/amp.tsx"),
   route("login", "routes/login.tsx"),
   route("register", "routes/register.tsx"),

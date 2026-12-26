@@ -1,9 +1,20 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Route } from "./+types/clone";
 import { deriveClonePercent } from "~/lib/clone-progress";
-import { cloneWebsitesBatchStream } from "~/lib/api";
-import type { CloneView, CloneFormValues, CloneSiteProgress, CloneStreamEvent } from "~/lib/types";
+import {
+  dismissCloneJob,
+  getActiveCloneJob,
+  startCloneJob,
+  streamCloneJob,
+} from "~/lib/api";
+import type {
+  CloneFormValues,
+  CloneJobSummary,
+  CloneSiteProgress,
+  CloneStreamEvent,
+  CloneView,
+} from "~/lib/types";
 import { groupUrlsBySite, normalizeSiteKey, siteKeysMatch } from "~/lib/site-key";
 import { ProtectedRoute } from "~/components/protected-route";
 import { ToolAccessRoute } from "~/components/subscription/tool-access-route";
@@ -47,6 +58,7 @@ function isTerminal(site: CloneSiteProgress): boolean {
 function siteFromResult(
   result: {
     hostname: string;
+    finalHostname?: string;
     pagesVisited: number;
     filesDownloaded: number;
     percent?: number;
@@ -57,10 +69,10 @@ function siteFromResult(
     elapsedSeconds?: number;
   },
   timing?: Pick<CloneSiteProgress, "startedAt">,
+  completedAt: number = Date.now(),
 ): CloneSiteProgress {
   const noFiles = result.filesDownloaded === 0;
   const failed = Boolean(result.error) || noFiles;
-  const completedAt = Date.now();
   const durationMs =
     result.elapsedSeconds != null
       ? Math.round(result.elapsedSeconds * 1000)
@@ -70,6 +82,7 @@ function siteFromResult(
 
   return {
     hostname: result.hostname,
+    finalHostname: result.finalHostname,
     status: failed ? "error" : "complete",
     pagesVisited: result.pagesVisited,
     filesDownloaded: result.filesDownloaded,
@@ -88,7 +101,12 @@ function upsertSite(sites: CloneSiteProgress[], row: CloneSiteProgress): CloneSi
   const index = findSiteIndex(sites, row.hostname);
   if (index === -1) return [...sites, row];
   const next = [...sites];
-  next[index] = { ...row, hostname: sites[index].hostname };
+  // Keep the original hostname as the stable row id (seed redirect target goes in finalHostname).
+  next[index] = {
+    ...row,
+    hostname: sites[index].hostname,
+    finalHostname: row.finalHostname ?? sites[index].finalHostname,
+  };
   return next;
 }
 
@@ -125,6 +143,8 @@ function applyStreamEvent(
   sites: CloneSiteProgress[],
   event: CloneStreamEvent,
 ): CloneSiteProgress[] {
+  // Replayed events (after a refresh) carry the server time they happened.
+  const at = event.ts ?? Date.now();
   switch (event.type) {
     case "batch_start": {
       let next = [...sites];
@@ -149,7 +169,7 @@ function applyStreamEvent(
       return patchSite(sites, event.hostname, {
         status: "running",
         percent: Math.max(streamPct, existing?.percent ?? 0),
-        startedAt: existing?.startedAt ?? Date.now(),
+        startedAt: existing?.startedAt ?? at,
       });
     }
     case "site_progress": {
@@ -173,6 +193,7 @@ function applyStreamEvent(
       });
     }
     case "site_complete": {
+      // Match by stable event hostname (original seed), not result.finalHostname.
       const index = findSiteIndex(sites, event.hostname);
       const existing = index !== -1 ? sites[index] : null;
       return upsertSite(
@@ -180,9 +201,11 @@ function applyStreamEvent(
         siteFromResult(
           {
             ...event.result,
-            hostname: event.result.hostname || event.hostname,
+            hostname: event.hostname || event.result.hostname,
+            finalHostname: event.result.finalHostname,
           },
           { startedAt: existing?.startedAt },
+          at,
         ),
       );
     }
@@ -193,8 +216,12 @@ function applyStreamEvent(
         if (index === -1 || !isTerminal(next[index])) {
           next = upsertSite(
             next,
-            siteFromResult(result, { startedAt: next[index]?.startedAt }),
+            siteFromResult(result, { startedAt: next[index]?.startedAt }, at),
           );
+        } else if (result.finalHostname && !next[index].finalHostname) {
+          const copy = [...next];
+          copy[index] = { ...copy[index], finalHostname: result.finalHostname };
+          next = copy;
         }
       }
       return next;
@@ -204,14 +231,44 @@ function applyStreamEvent(
   }
 }
 
+const RECONNECT_DELAY_MS = 2000;
+const MAX_RECONNECTS = 10;
+
+function errorStatus(err: unknown): number | undefined {
+  return typeof err === "object" && err !== null && "status" in err
+    ? (err as { status?: number }).status
+    : undefined;
+}
+
 export default function ClonePage() {
   const { showToast } = useToast();
   const [view, setView] = useState<CloneView>("form");
+  const [restoring, setRestoring] = useState(true);
   const [sites, setSites] = useState<CloneSiteProgress[]>([]);
   const [batchDone, setBatchDone] = useState(false);
   const [batchStartedAt, setBatchStartedAt] = useState<number | null>(null);
   const [batchCompletedAt, setBatchCompletedAt] = useState<number | null>(null);
   const sitesRef = useRef<CloneSiteProgress[]>([]);
+  const jobIdRef = useRef<string | null>(null);
+  const lastEventAtRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const isCloning = view === "running" && !batchDone;
+
+  // When returning to this tab, paint any progress that arrived while hidden.
+  useEffect(() => {
+    if (!isCloning) return;
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        flushSites(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [isCloning]);
+
+  // Leaving the page only detaches the viewer; the clone keeps running on the server.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   function flushSites(urgent = false) {
     if (urgent) {
@@ -222,6 +279,10 @@ export default function ClonePage() {
   }
 
   function handleReset() {
+    abortRef.current?.abort();
+    const jobId = jobIdRef.current;
+    jobIdRef.current = null;
+    if (jobId) void dismissCloneJob(jobId).catch(() => undefined);
     setView("form");
     setSites([]);
     setBatchDone(false);
@@ -232,11 +293,101 @@ export default function ClonePage() {
 
   const handleStreamEvent = useCallback((event: CloneStreamEvent) => {
     sitesRef.current = applyStreamEvent(sitesRef.current, event);
+    if (event.ts) lastEventAtRef.current = event.ts;
+
+    const isTerminal =
+      event.type === "site_complete" || event.type === "batch_complete";
+    const tabHidden =
+      typeof document !== "undefined" && document.visibilityState === "hidden";
+
+    // While the tab is hidden, keep updating the ref but skip expensive paints.
+    if (tabHidden && !isTerminal) {
+      return;
+    }
+
     const urgent =
       event.type === "site_complete" ||
       event.type === "site_progress" ||
       event.type === "site_start";
     flushSites(urgent);
+  }, []);
+
+  function finishBatch(message?: string) {
+    flushSites(true);
+    setBatchCompletedAt(lastEventAtRef.current ?? Date.now());
+    setBatchDone(true);
+    if (message) showToast(message);
+  }
+
+  /** Show a job and follow its event stream, reconnecting if the connection drops. */
+  async function attachToJob(job: CloneJobSummary) {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    jobIdRef.current = job.jobId;
+    lastEventAtRef.current = null;
+
+    const initial = initialSites(job.hostnames);
+    sitesRef.current = initial;
+    setSites(initial);
+    setBatchDone(false);
+    setBatchStartedAt(job.createdAt);
+    setBatchCompletedAt(null);
+    setView("running");
+
+    for (let attempt = 0; ; attempt++) {
+      // Each connection replays the whole job, so start from a clean slate.
+      sitesRef.current = initial;
+      try {
+        await streamCloneJob(job.jobId, handleStreamEvent, controller.signal);
+        if (controller.signal.aborted) return;
+
+        const ok = sitesRef.current.filter((s) => s.status === "complete" && !s.error).length;
+        const failed = sitesRef.current.filter((s) => s.status === "error").length;
+        // A job that was already finished when we attached is just being shown again.
+        finishBatch(
+          job.done
+            ? undefined
+            : failed > 0
+              ? `Finished: ${ok} cloned, ${failed} failed`
+              : `Cloned ${ok} site${ok === 1 ? "" : "s"}`,
+        );
+        return;
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const status = errorStatus(err);
+        if (status === 404) {
+          finishBatch("Clone job was lost (the server restarted) - start it again");
+          return;
+        }
+        // Clone errors reported by the job itself are final.
+        if (status === 500 || status === 401 || status === 403 || attempt >= MAX_RECONNECTS) {
+          finishBatch(err instanceof Error ? err.message : "Clone failed");
+          return;
+        }
+        // Network blip: the job keeps running server-side; reconnect and replay.
+        await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
+        if (controller.signal.aborted) return;
+      }
+    }
+  }
+
+  // On load (e.g. after a refresh), re-attach to a clone that is still running
+  // or finished recently.
+  useEffect(() => {
+    let cancelled = false;
+    getActiveCloneJob()
+      .then(({ job }) => {
+        if (!cancelled && job) void attachToJob(job);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setRestoring(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleClone(values: CloneFormValues) {
@@ -248,38 +399,14 @@ export default function ClonePage() {
     }
 
     const allUrls = groups.flatMap((group) => group.urls.map(normalizeCloneUrl));
-    const initial = initialSites(groups.map((group) => group.hostname));
-    sitesRef.current = initial;
-    setSites(initial);
-    setBatchDone(false);
-    setBatchStartedAt(Date.now());
-    setBatchCompletedAt(null);
-    setView("running");
-
+    let job: CloneJobSummary;
     try {
-      await cloneWebsitesBatchStream(
-        { urls: allUrls, maxPages: 50 },
-        handleStreamEvent,
-      );
-
-      const ok = sitesRef.current.filter((s) => s.status === "complete" && !s.error).length;
-      const failed = sitesRef.current.filter((s) => s.status === "error").length;
-
-      flushSites(true);
-      setBatchCompletedAt(Date.now());
-      setBatchDone(true);
-
-      if (failed > 0) {
-        showToast(`Finished: ${ok} cloned, ${failed} failed`);
-      } else {
-        showToast(`Cloned ${ok} site${ok === 1 ? "" : "s"}`);
-      }
+      job = await startCloneJob({ urls: allUrls, maxPages: 50 });
     } catch (err) {
-      flushSites();
-      setBatchCompletedAt(Date.now());
-      setBatchDone(true);
-      showToast(err instanceof Error ? err.message : "Clone failed");
+      showToast(err instanceof Error ? err.message : "Could not start clone");
+      return;
     }
+    await attachToJob(job);
   }
 
   return (
@@ -292,7 +419,7 @@ export default function ClonePage() {
           />
 
           <div className="mx-auto space-y-6">
-            {view === "form" && <CloneForm onSubmit={handleClone} />}
+            {view === "form" && !restoring && <CloneForm onSubmit={handleClone} />}
 
             {view === "running" && sites.length > 0 && (
               <CloneBatchView

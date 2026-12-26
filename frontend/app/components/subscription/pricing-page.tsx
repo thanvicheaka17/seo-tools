@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   cancelSubscription,
@@ -31,6 +31,7 @@ export function PricingPage() {
   const [stripeEnabled, setStripeEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const checkoutSyncStarted = useRef(false);
 
   const loadPlans = useCallback(async () => {
     setLoading(true);
@@ -51,12 +52,13 @@ export function PricingPage() {
 
   useEffect(() => {
     if (searchParams.get("success") === "1") {
-      showToast("Payment successful - activating your subscription...");
+      // The effect can re-run before the query param is cleared; sync only once.
+      if (checkoutSyncStarted.current) return;
+      checkoutSyncStarted.current = true;
       void (async () => {
         try {
           await syncSubscription();
           await refresh();
-          showToast("Pro plan activated!");
         } catch (err) {
           showToast(err instanceof Error ? err.message : "Could not sync subscription");
         } finally {
@@ -104,10 +106,10 @@ export function PricingPage() {
   async function handleCancel() {
     setBusy("cancel");
     try {
-      await cancelSubscription();
+      const updated = await cancelSubscription();
       await refresh();
       showToast(
-        subscription?.stripeManaged
+        updated.stripeManaged
           ? "Subscription will cancel at the end of the billing period"
           : "Downgraded to Free plan",
       );

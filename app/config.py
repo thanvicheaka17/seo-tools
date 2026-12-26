@@ -14,7 +14,7 @@ SHORT_LINK_BASE_URL = os.environ.get("SHORT_LINK_BASE_URL", "").rstrip("/")
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "change-me-in-production")
 JWT_ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.environ.get("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.environ.get("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "480"))
 ACCESS_TOKEN_COOKIE_NAME = os.environ.get("ACCESS_TOKEN_COOKIE_NAME", "access_token")
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "false").lower() == "true"
 OAUTH_STATE_COOKIE_NAME = os.environ.get("OAUTH_STATE_COOKIE_NAME", "oauth_state")

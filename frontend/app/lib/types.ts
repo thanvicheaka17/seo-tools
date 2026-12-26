@@ -164,6 +164,7 @@ export interface CloneBatchRequest {
 
 export interface CloneSiteResult {
   hostname: string;
+  finalHostname?: string;
   outputPath: string;
   pagesVisited: number;
   filesDownloaded: number;
@@ -201,6 +202,8 @@ export type CloneSiteStatus = "waiting" | "running" | "complete" | "error";
 
 export interface CloneSiteProgress {
   hostname: string;
+  /** Folder hostname after a cross-host seed redirect (when different from hostname). */
+  finalHostname?: string;
   status: CloneSiteStatus;
   pagesVisited: number;
   filesDownloaded: number;
@@ -214,13 +217,27 @@ export interface CloneSiteProgress {
   durationMs?: number;
 }
 
-export type CloneStreamEvent =
+export type CloneStreamEvent = (
   | { type: "batch_start"; hostnames: string[]; total: number; maxConcurrent: number }
   | { type: "site_start"; hostname: string; percent?: number }
   | { type: "site_progress"; hostname: string; pagesVisited: number; filesDownloaded: number; percent: number }
   | { type: "site_complete"; hostname: string; result: CloneSiteResult }
   | { type: "batch_complete"; data: CloneBatchResponse }
-  | { type: "error"; detail: string };
+  | { type: "error"; detail: string }
+) & {
+  /** Server time (epoch ms) the event happened; set on background-job streams. */
+  ts?: number;
+};
+
+/** A background clone job (survives page refresh). */
+export interface CloneJobSummary {
+  jobId: string;
+  hostnames: string[];
+  /** Epoch ms. */
+  createdAt: number;
+  finishedAt: number | null;
+  done: boolean;
+}
 
 export interface CloakingScanResponse {
   url: string;
@@ -367,4 +384,27 @@ export interface AuthContextValue {
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   canAccessTool: (toolId: string) => boolean;
+}
+
+export interface IpAddressLocation {
+  ip: string;
+  success?: boolean;
+  type?: string;
+  country?: string;
+  country_code?: string | null;
+  flag?: string | null;
+  region?: string;
+  city?: string;
+  continent?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  timezone?: string;
+  org?: string;
+  isp?: string;
+  error?: string;
+}
+
+export interface IpCheckResponse {
+  count: number;
+  results: IpAddressLocation[];
 }

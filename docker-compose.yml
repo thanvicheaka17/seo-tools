@@ -4,13 +4,15 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    env_file:
+      - .env
     expose:
       - "9000"
     environment:
       DATABASE_URL: sqlite:////app/data/database.db
       API_ROOT_PATH: /api
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
-      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-480}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:9000}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -22,9 +24,26 @@ services:
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       STRIPE_PRO_PRICE_ID: ${STRIPE_PRO_PRICE_ID:-}
+      # CLONE_PROXY_* come from env_file (.env) — do not override with empty ${} defaults.
     volumes:
       - api-data:/app/data
       - api-uploads:/app/uploads
+    shm_size: "2gb"
+    depends_on:
+      - flaresolverr
+    restart: unless-stopped
+
+  flaresolverr:
+    container_name: seo-tools-flaresolverr
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    environment:
+      LOG_LEVEL: info
+      CAPTCHA_SOLVER: none
+      BROWSER_WAIT_TIMEOUT: 5
+      DISABLE_MEDIA: "true"
+    expose:
+      - "8191"
+    shm_size: "2gb"
     restart: unless-stopped
 
   frontend:

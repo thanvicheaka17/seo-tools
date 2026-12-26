@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from app.routers import amp, auth, cloaking, clone, health, link_shortener, qr, subscriptions, users
+from app.routers import amp, auth, cloaking, clone, health, ip_checker, link_shortener, qr, subscriptions, users
 from app.services.auth_service import seed_admin_user
 from app.services.ownership import backfill_resource_owners
 from app.services.subscription_service import backfill_subscriptions, seed_plans
@@ -57,5 +57,6 @@ def create_app() -> FastAPI:
     app.include_router(clone.router)
     app.include_router(cloaking.router)
     app.include_router(amp.router)
+    app.include_router(ip_checker.router)
 
     return app

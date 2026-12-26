@@ -64,14 +64,26 @@ def logout(response: Response):
     return {"message": "Logged out"}
 
 
+@router.post("/refresh", response_model=LoginResponse)
+def refresh_session(request: Request, response: Response, db: Session = Depends(get_db)):
+    """Renew the access-token cookie while the current session is still valid."""
+    user = get_optional_user(request, db)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return {"success": True, **attach_auth_cookie(response, user.id)}
+
+
 @router.get("/me", response_model=MeResponse)
 def me(
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
 ):
     user = get_optional_user(request, db)
     if not user:
         return {"user": None, "subscription": None}
+    # Sliding session: extend cookie lifetime on activity
+    attach_auth_cookie(response, user.id)
     return {
         "user": user_to_dict(user),
         "subscription": subscription_to_dict(db, user),

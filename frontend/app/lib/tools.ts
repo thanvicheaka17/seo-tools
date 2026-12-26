@@ -94,6 +94,15 @@ export const TOOLS: ToolDefinition[] = [
     icon: "users",
     adminOnly: true,
   },
+  {
+    id: "ip-checker",
+    name: "IP Checker",
+    description: "Check IP ownership, location, and map details",
+    path: "/ip-checker",
+    status: "active",
+    category: "analysis",
+    icon: "search",
+  },
 ];
 
 export function getActiveTools() {

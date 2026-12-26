@@ -162,15 +162,39 @@ def apply_stripe_subscription(db: Session, user: User, stripe_subscription) -> S
     return subscription
 
 
-def cancel_stripe_subscription(db: Session, user: User) -> None:
+def cancel_stripe_subscription(db: Session, user: User) -> bool:
+    """Schedule cancellation in Stripe. Returns False if Stripe has nothing left to cancel."""
     subscription = get_user_subscription(db, user)
     if not subscription or not subscription.stripe_subscription_id:
-        return
+        return False
 
-    stripe.Subscription.modify(
-        subscription.stripe_subscription_id,
-        cancel_at_period_end=True,
-    )
+    try:
+        stripe.Subscription.modify(
+            subscription.stripe_subscription_id,
+            cancel_at_period_end=True,
+        )
+        return True
+    except stripe.InvalidRequestError as exc:
+        if exc.code != "resource_missing":
+            raise
+
+    # The stored ID is stale. Make sure the customer isn't being billed under another one.
+    if not user.stripe_customer_id:
+        return False
+
+    billable = [
+        item
+        for item in stripe.Subscription.list(customer=user.stripe_customer_id).auto_paging_iter()
+        if item.status in {"active", "trialing", "past_due", "unpaid"}
+    ]
+    for item in billable:
+        stripe.Subscription.modify(item.id, cancel_at_period_end=True)
+    if not billable:
+        return False
+
+    subscription.stripe_subscription_id = billable[0].id
+    db.commit()
+    return True
 
 
 def sync_subscription_from_stripe(db: Session, user: User) -> Subscription:

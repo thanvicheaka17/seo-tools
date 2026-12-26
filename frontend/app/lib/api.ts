@@ -24,6 +24,7 @@ import type {
   CloneBatchRequest,
   CloneBatchResponse,
   CloneStreamEvent,
+  CloneJobSummary,
   CloakingScanResponse,
   AmpSitesResponse,
   AmpProcessRequest,
@@ -31,6 +32,7 @@ import type {
   AmpUploadResponse,
   AmpInspectUploadResponse,
   AmpValidationResult,
+  IpCheckResponse,
 } from "./types";
 
 class ApiClientError extends Error {
@@ -121,6 +123,10 @@ export function isGoogleLoginEnabled() {
 
 export function logout() {
   return request<{ message: string }>("/auth/logout", { method: "POST" });
+}
+
+export function refreshSession() {
+  return request<LoginResponse>("/auth/refresh", { method: "POST" });
 }
 
 export function getMe() {
@@ -325,6 +331,54 @@ export async function cloneWebsitesBatchStream(
     throw new ApiClientError(await parseError(res), res.status);
   }
 
+  return readCloneEventStream(res, onEvent);
+}
+
+// Background clone jobs: the clone keeps running on the server when the page
+// is refreshed; the page re-attaches with getActiveCloneJob + streamCloneJob.
+export function startCloneJob(data: CloneBatchRequest) {
+  return request<CloneJobSummary & { ok: boolean }>("/clone/jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+}
+
+export function getActiveCloneJob() {
+  return request<{ job: CloneJobSummary | null }>("/clone/jobs/active");
+}
+
+export function dismissCloneJob(jobId: string) {
+  return request<{ ok: boolean }>(`/clone/jobs/${encodeURIComponent(jobId)}`, {
+    method: "DELETE",
+  });
+}
+
+/** Attach to a job: replays what already happened, then streams live events. */
+export async function streamCloneJob(
+  jobId: string,
+  onEvent: (event: CloneStreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<CloneBatchResponse> {
+  const res = await fetch(`${getApiBase()}/clone/jobs/${encodeURIComponent(jobId)}/events`, {
+    credentials: "include",
+    signal,
+  });
+
+  if (res.status === 401 && unauthorizedHandler) {
+    unauthorizedHandler();
+  }
+  if (!res.ok) {
+    throw new ApiClientError(await parseError(res), res.status);
+  }
+
+  return readCloneEventStream(res, onEvent);
+}
+
+async function readCloneEventStream(
+  res: Response,
+  onEvent: (event: CloneStreamEvent) => void,
+): Promise<CloneBatchResponse> {
   const reader = res.body?.getReader();
   if (!reader) {
     throw new ApiClientError("No response stream", 500);
@@ -333,6 +387,17 @@ export async function cloneWebsitesBatchStream(
   const decoder = new TextDecoder();
   let buffer = "";
   let finalResult: CloneBatchResponse | null = null;
+
+  /** Yield to the UI without stalling when the tab is backgrounded (rAF is paused). */
+  const yieldToUi = () =>
+    new Promise<void>((resolve) => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        // Keep the SSE reader moving so the clone stream does not back up.
+        queueMicrotask(() => resolve());
+        return;
+      }
+      requestAnimationFrame(() => resolve());
+    });
 
   const handleParsed = async (event: CloneStreamEvent) => {
     await onEvent(event);
@@ -347,7 +412,7 @@ export async function cloneWebsitesBatchStream(
       event.type === "site_progress" ||
       event.type === "site_start"
     ) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await yieldToUi();
     }
   };
 
@@ -373,7 +438,8 @@ export async function cloneWebsitesBatchStream(
   }
 
   if (!finalResult) {
-    throw new ApiClientError("Clone stream ended without a result", 500);
+    // 502: connection dropped before the end (callers may reconnect).
+    throw new ApiClientError("Clone stream ended without a result", 502);
   }
 
   return finalResult;
@@ -437,6 +503,16 @@ export async function downloadCloneZip(hostnames: string[]) {
   );
 
   saveBlobAsFile(blob, cloneZipFilename(hostnames));
+}
+
+/** URL that previews a cloned site, e.g. `/api/clone/preview/example.com/index.html`. */
+export function clonePreviewUrl(hostname: string) {
+  return `${getApiBase()}/clone/preview/${encodeURIComponent(hostname)}/index.html`;
+}
+
+/** Open a cloned site in a new tab (authenticated by the session cookie). */
+export function openClonePreview(hostname: string) {
+  window.open(clonePreviewUrl(hostname), "_blank", "noopener");
 }
 
 // Cloaking checker
@@ -544,6 +620,19 @@ export async function downloadAmpUploadZip(
       ? `amp-${hostnames[0].replace(/[^\w.-]/g, "_")}.zip`
       : "amp-batch.zip";
   saveBlobAsFile(blob, filename);
+}
+
+// IP checker
+export function checkIp(ip: string) {
+  return request<IpCheckResponse>("/ip/check?ip=" + encodeURIComponent(ip));
+}
+
+export function checkIpLocations(ips: string[]) {
+  return request<IpCheckResponse>("/ip", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ips }),
+  });
 }
 
 export { ApiClientError };

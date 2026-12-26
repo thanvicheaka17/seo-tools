@@ -1,3 +1,6 @@
+import logging
+
+import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
@@ -28,6 +31,8 @@ from schemas.subscription import (
     SubscribeRequest,
     SubscriptionResponse,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Subscriptions"])
 
@@ -112,6 +117,11 @@ def cancel(
         cancel_subscription(db, user)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except stripe.StripeError as exc:
+        logger.exception("Stripe cancellation failed for user %s", user.id)
+        raise HTTPException(
+            status_code=502, detail="Could not cancel with Stripe. Please try again."
+        ) from exc
     return subscription_to_dict(db, user)
 
 

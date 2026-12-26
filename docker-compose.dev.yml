@@ -6,14 +6,14 @@ services:
       dockerfile: Dockerfile
     env_file:
       - .env
-    command: uvicorn main:app --host 0.0.0.0 --port ${APP_PORT:-9000} --reload
+    command: uvicorn main:app --host 0.0.0.0 --port ${APP_PORT:-9000} --reload --reload-dir app --reload-dir schemas
     expose:
       - "9000"
     environment:
       DATABASE_URL: sqlite:////app/database.db
       API_ROOT_PATH: /api
       SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me}
-      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-480}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:9000}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -25,6 +25,12 @@ services:
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       STRIPE_PRO_PRICE_ID: ${STRIPE_PRO_PRICE_ID:-}
+      CLONE_PROXY_SERVER: ${CLONE_PROXY_SERVER:-}
+      CLONE_PROXY_USERNAME: ${CLONE_PROXY_USERNAME:-}
+      CLONE_PROXY_PASSWORD: ${CLONE_PROXY_PASSWORD:-}
+    shm_size: "2gb"
+    depends_on:
+      - flaresolverr
     volumes:
       - ./app:/app/app
       - ./schemas:/app/schemas
@@ -35,12 +41,26 @@ services:
       - ./database.db:/app/database.db
       - ./.amp-validator:/app/.amp-validator
 
+  flaresolverr:
+    container_name: seo-tools-flaresolverr
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    environment:
+      LOG_LEVEL: info
+      CAPTCHA_SOLVER: none
+      BROWSER_WAIT_TIMEOUT: 5
+      DISABLE_MEDIA: "true"
+    expose:
+      - "8191"
+    shm_size: "2gb"
+    restart: unless-stopped
+
   frontend:
     container_name: seo-tools-frontend
     image: node:20-alpine
     working_dir: /app
     # Clear stale route typegen on start (avoids "Failed to load /app/routes/amp.tsx" after HMR).
-    command: sh -c "rm -rf .react-router && npm ci && npm run dev -- --host 0.0.0.0"
+    # Skip npm ci when the named volume already has deps (avoids long 502 while installing).
+    command: sh -c "rm -rf .react-router && if [ ! -x node_modules/.bin/react-router ]; then npm ci; fi && npm run dev -- --host 0.0.0.0"
     expose:
       - "5173"
     environment:
