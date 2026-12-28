@@ -16,16 +16,16 @@ export default defineConfig({
     proxy: {
       "/preview/": {
         target: process.env.VITE_API_PROXY_TARGET ?? "http://localhost:9000",
-        changeOrigin: true,
+        changeOrigin: false, // the API builds short URLs from the Host header
         bypass: skipForNotFound,
         rewrite: (path) =>
           path.startsWith("/preview/amp/")
             ? path.replace(/^\/preview\/amp/, "/amp/preview")
             : path.replace(/^\/preview/, "/clone/preview"),
       },
-      "^/((clone|cloaking|amp|qr|users|auth|subscriptions|ip)/.+|(ip|all|stats|shorten|plans|health)(\\?.*)?$)": {
+      "^/((clone|cloaking|amp|qr|users|auth|subscriptions|ip|stats)/.+|(ip|all|stats|shorten|plans|health)(\\?.*)?$)": {
         target: process.env.VITE_API_PROXY_TARGET ?? "http://localhost:9000",
-        changeOrigin: true,
+        changeOrigin: false, // the API builds short URLs from the Host header
         bypass: skipForNotFound,
       },
     },

@@ -1,18 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import RESERVED_PATHS
 from app.db.session import get_db
 from app.dependencies.subscription import require_tool_access
-from app.models import Click, ShortLink, User
+from app.models import ShortLink, User
 from app.schemas import (
+    LinkClicksResponse,
+    LinkDetailsResponse,
     LinkShortenerStatsResponse,
     ShortenLinkResponse,
     ShortLinkCreate,
     ShortLinkResponse,
     ShortLinkUpdate,
 )
+from app.services.link_analytics import build_link_details, list_link_clicks, record_click
 from app.services.links import (
     build_short_link_item,
     build_short_link_stats_item,
@@ -23,7 +26,6 @@ from app.services.links import (
 )
 from app.services.ownership import get_short_link_for_user, list_short_links_for_user
 from app.templates.link_error import render_link_error_page
-from app.utils.geo import get_geo_info
 from app.utils.request_helpers import prefers_html
 from app.utils.short_code import create_unique_short_code, is_valid_short_code
 
@@ -96,6 +98,34 @@ def get_short_link_stats(
     return build_short_link_stats_summary(items)
 
 
+@router.get("/stats/{short_code}", response_model=LinkDetailsResponse)
+def get_short_link_details(
+    short_code: str,
+    request: Request,
+    days: int = Query(30, ge=1, le=365, description="Days in clicks_by_date"),
+    timezone: str = Query(
+        "UTC", max_length=64, description="For clicks_by_hour_local, e.g. Asia/Phnom_Penh"
+    ),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_tool_access("links")),
+):
+    link = get_short_link_for_user(db, short_code, user)
+    return build_link_details(db, link, request, days, timezone)
+
+
+@router.get("/stats/{short_code}/clicks", response_model=LinkClicksResponse)
+def get_short_link_clicks(
+    short_code: str,
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_tool_access("links")),
+):
+    """Each click with its IP address, newest first."""
+    link = get_short_link_for_user(db, short_code, user)
+    return list_link_clicks(db, link, limit, offset)
+
+
 def _app_not_found_redirect(request: Request):
     if not prefers_html(request):
         raise HTTPException(status_code=404, detail="Short link not found")
@@ -134,21 +164,11 @@ def redirect_short_link(short_code: str, request: Request, db: Session = Depends
     if not prefers_html(request):
         return {"short_code": link.short_code, "original_url": link.original_url}
 
-    link.clicks += 1
-
-    country_code, region = get_geo_info(request)
-    db.add(
-        Click(
-            short_link_id=link.id,
-            country_code=country_code,
-            region=region,
-            user_agent=request.headers.get("user-agent"),
-            referer=request.headers.get("referer"),
-        )
-    )
+    destination = link.original_url
+    record_click(db, link, request)
     db.commit()
 
-    return RedirectResponse(link.original_url)
+    return RedirectResponse(destination)
 
 
 @router.patch("/{short_code}", response_model=ShortLinkResponse)

@@ -119,6 +119,59 @@ export interface LinkShortenerStatsResponse {
   clicks_by_country: CountryClickCount[];
 }
 
+export type Counts = Record<string, number>;
+
+export interface LinkDetailsResponse {
+  code: string;
+  short_url: string;
+  destination_url: string;
+  created_at: string | null;
+  stats: {
+    total_clicks: number;
+    unique_clicks: number;
+    human_clicks: number;
+    bot_clicks: number;
+    qr_scans: number;
+    first_clicked_at: string | null;
+    last_clicked_at: string | null;
+    top_countries: Counts;
+    top_cities: Counts;
+    devices: Counts;
+    os: Counts;
+    browsers: Counts;
+    referrers: Counts;
+    utm_breakdown: { sources: Counts; mediums: Counts; campaigns: Counts };
+    clicks_by_date: { date: string; total: number; unique: number }[];
+    clicks_by_hour_utc: Counts;
+    /** Timezone of clicks_by_hour_local. */
+    timezone: string;
+    clicks_by_hour_local: Counts;
+  };
+}
+
+export interface LinkClickItem {
+  id: number;
+  clicked_at: string | null;
+  ip_address: string | null;
+  country_code: string | null;
+  region: string | null;
+  city: string | null;
+  device: string;
+  os: string;
+  browser: string;
+  is_bot: boolean;
+  referrer: string;
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+  user_agent: string | null;
+}
+
+export interface LinkClicksResponse {
+  total: number;
+  items: LinkClickItem[];
+}
+
 export interface DeleteResponse {
   message: string;
 }

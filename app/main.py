@@ -8,9 +8,8 @@ from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from app.db.base import Base
-from app.db.migrations import migrate_schema
-from app.db.session import SessionLocal, engine, storage_info
+from app.db.migrate import upgrade_database
+from app.db.session import SessionLocal, storage_info
 from app.routers import (
     amp,
     auth,
@@ -32,8 +31,7 @@ from app.services.ownership import backfill_resource_owners
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if storage_info()["ready"]:
-        Base.metadata.create_all(bind=engine)
-        migrate_schema()
+        upgrade_database()
         db = SessionLocal()
         try:
             seed_admin_user(db)

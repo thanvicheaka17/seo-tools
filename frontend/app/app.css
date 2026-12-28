@@ -64,6 +64,9 @@
   /* Accent links */
   --color-accent: #0a0a0a;
   --color-accent-hover: #404040;
+
+  /* Chart marks */
+  --color-chart: #257de0;
 }
 
 .dark {
@@ -88,6 +91,8 @@
 
   --color-accent: #ededed;
   --color-accent-hover: #ffffff;
+
+  --color-chart: #338ced;
 }
 
 html {

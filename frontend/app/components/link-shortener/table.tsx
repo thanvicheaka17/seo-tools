@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router";
 import { deleteShortLink, updateShortLink } from "~/lib/api";
 import type { ShortLinkResponse } from "~/lib/types";
 import { EditLinkModal } from "./form";
@@ -19,7 +20,6 @@ export function LinkShortenerTable({ links, onChanged }: LinkShortenerTableProps
   const { showToast } = useToast();
   const confirm = useConfirm();
   const [search, setSearch] = useState("");
-  const [expanded, setExpanded] = useState<string | null>(null);
   const [editingLink, setEditingLink] = useState<ShortLinkResponse | null>(null);
 
   const filtered = useMemo(() => {
@@ -96,12 +96,6 @@ export function LinkShortenerTable({ links, onChanged }: LinkShortenerTableProps
             <LinkCard
               key={item.id}
               item={item}
-              expanded={expanded === item.short_code}
-              onToggleDetails={() =>
-                setExpanded((current) =>
-                  current === item.short_code ? null : item.short_code,
-                )
-              }
               onCopy={() => copyLink(item.short_url)}
               onEdit={() => setEditingLink(item)}
               onToggleActive={(isActive) => handleToggleActive(item.short_code, isActive)}
@@ -116,16 +110,12 @@ export function LinkShortenerTable({ links, onChanged }: LinkShortenerTableProps
 
 function LinkCard({
   item,
-  expanded,
-  onToggleDetails,
   onCopy,
   onEdit,
   onToggleActive,
   onDelete,
 }: {
   item: ShortLinkResponse;
-  expanded: boolean;
-  onToggleDetails: () => void;
   onCopy: () => void;
   onEdit: () => void;
   onToggleActive: (isActive: boolean) => void;
@@ -159,6 +149,12 @@ function LinkCard({
       </dl>
 
       <div className="mt-auto flex flex-wrap gap-1.5 border-t border-border pt-3">
+        <Link
+          to={`/link-shortener/${item.short_code}`}
+          className="inline-flex items-center rounded-md border border-transparent bg-brand px-2.5 py-1 text-xs font-medium text-brand-contrast transition hover:bg-brand-hover"
+        >
+          Details
+        </Link>
         <Button size="sm" onClick={onCopy}>Copy</Button>
         <Button size="sm" variant="secondary" onClick={onEdit}>
           Edit
@@ -170,18 +166,6 @@ function LinkCard({
           Delete
         </Button>
       </div>
-
-      {expanded && (
-        <div className="mt-3 rounded-lg border border-border bg-surface-inset p-3">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-foreground-subtle">
-            Link Info
-          </p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <InfoCell label="Short URL" value={item.short_url} />
-            <InfoCell label="Updated" value={fmtDate(item.updatedAt)} />
-          </div>
-        </div>
-      )}
     </article>
   );
 }

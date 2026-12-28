@@ -39,10 +39,15 @@ class Click(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     short_link_id = Column(Integer, ForeignKey("short_links.id"), nullable=False, index=True)
+    ip_address = Column(String, nullable=True)
     country_code = Column(String, nullable=True)
     region = Column(String, nullable=True)
+    city = Column(String, nullable=True)
     user_agent = Column(String, nullable=True)
     referer = Column(String, nullable=True)
+    utm_source = Column(String, nullable=True)
+    utm_medium = Column(String, nullable=True)
+    utm_campaign = Column(String, nullable=True)
     clicked_at = Column(DateTime(timezone=True), server_default=func.now())
 
     short_link = relationship("ShortLink", back_populates="click_events")

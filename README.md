@@ -14,7 +14,7 @@ A web app that puts everyday SEO tools in one place, with user accounts, subscri
 
 | Tool | Page | What it does | Who can use it |
 |------|------|--------------|----------------|
-| Link Shortener | `/link-shortener` | Short links with click and country statistics | Free and Pro |
+| Link Shortener | `/link-shortener` | Short links with statistics for each link: IP addresses, countries, cities, devices, referrers and UTM tags | Free and Pro |
 | QR Codes | `/qr` | QR codes with colors, a logo and download tracking | Pro |
 | Website Clone | `/clone` | Saves a website as static files, with a preview and ZIP download | Pro |
 | AMP Checker | `/amp` | Converts HTML or a ZIP to AMP and runs Google's AMP validator | Pro |
@@ -148,12 +148,11 @@ Tables: `users`, `plans`, `subscriptions`, `short_links`, `clicks`, `qr_codes` a
 
 ### What happens on every start
 
-1. Missing tables are created.
-2. [app/db/migrations.py](app/db/migrations.py) adds columns that older databases don't have.
-3. The admin account is created if it doesn't exist.
-4. The Free and Pro plans are reset to the values in [subscriptions.py](app/services/billing/subscriptions.py). Change plan names, prices and tools there, not in the database.
+1. New migrations in [app/migrations/versions/](app/migrations/versions/) are applied, in order. The `alembic_version` table records the last one.
+2. The admin account is created if it doesn't exist.
+3. The Free and Pro plans are reset to the values in [subscriptions.py](app/services/billing/subscriptions.py). Change plan names, prices and tools there, not in the database.
 
-There is no separate migration command: restarting the API is enough.
+Restarting the API is enough to upgrade a database.
 
 ### Back up
 
@@ -207,26 +206,91 @@ You can also open a backup in a viewer such as [DB Browser for SQLite](https://s
 
 ### Change the tables
 
-**Add a table:** create the model in `app/models/` and import it in [app/models/\_\_init\_\_.py](app/models/__init__.py). The table is created on the next start.
+Migrations use [Alembic](https://alembic.sqlalchemy.org/). For example, to add `title` to short links:
 
-**Add a column:** this takes two edits. For example, to add `notes` to short links:
-
-1. Add it to the model in [app/models/link.py](app/models/link.py), which covers new databases:
+1. Change the model in [app/models/link.py](app/models/link.py). For a new table, also import its model in [app/models/\_\_init\_\_.py](app/models/__init__.py).
 
    ```python
-   notes = Column(String, nullable=True)
+   title = Column(String, nullable=True)
    ```
 
-2. Add it in the `short_links` block of [app/db/migrations.py](app/db/migrations.py), which covers existing databases:
+2. Write the migration:
 
-   ```python
-   if "notes" not in columns:
-       conn.execute(text("ALTER TABLE short_links ADD COLUMN notes VARCHAR"))
+   ```bash
+   docker compose -f docker-compose.dev.yml exec api python -m app.db.new_migration "add title to short links"
    ```
 
-Make new columns nullable or give them a default, because existing rows have no value for them. To return the column from the API, add it to the matching model in `app/schemas/` too.
+3. Check the new file in `app/migrations/versions/`, then commit it with the model.
 
-**Rename or remove a column:** this is not automatic. Back up first, then write the `ALTER TABLE` step in `migrations.py`.
+In development the API reloads and applies the new file straight away, so back up first if it does more than add something. Between steps 1 and 2, requests that use the table fail because the column is missing.
+
+- Make new columns nullable or give them a `server_default`, because existing rows have no value for them.
+- A renamed column is written as a drop and an add, which **loses its data**. Replace that with `batch_op.alter_column("old", new_column_name="new")` before the file is applied: stop the API first and use `run --rm` instead of `exec` in step 2.
+- Tables without a model are never dropped automatically.
+- Don't edit a migration that has been applied. Write another one.
+- To return a column from the API, add it to the matching model in `app/schemas/` too.
+
+```bash
+# Which migration is the database on? (also: history, downgrade -1)
+docker compose -f docker-compose.dev.yml exec api alembic -c app/alembic.ini current
+```
+
+### Run migrations by hand, without Docker
+
+Run these in the project folder. They use `database.db` there, or the database in `DATABASE_URL` if it is set.
+
+Once, or after `requirements.txt` changes:
+
+```bash
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+```
+
+In every new terminal, run `source venv/bin/activate` first. **Stop the API** before you start, or it applies each migration file as soon as it is saved. Then back up:
+
+```bash
+python -c "import sqlite3; sqlite3.connect('database.db').backup(sqlite3.connect('backup.db'))"
+```
+
+**1. Write the migration.** Either generate it from your changes in `app/models/`:
+
+```bash
+python -m app.db.new_migration "add title to short links"
+```
+
+or create an empty one and fill it in yourself. Use the next free number in `app/migrations/versions/`:
+
+```bash
+alembic -c app/alembic.ini revision --rev-id 0003 -m "rename title to name"
+```
+
+```python
+def upgrade() -> None:
+    with op.batch_alter_table("short_links") as batch_op:
+        batch_op.alter_column("title", new_column_name="name")
+
+
+def downgrade() -> None:
+    with op.batch_alter_table("short_links") as batch_op:
+        batch_op.alter_column("name", new_column_name="title")
+```
+
+Other changes inside `batch_op`: `add_column(sa.Column("notes", sa.String(), nullable=True))` and `drop_column("notes")`. Make the same change in the model.
+
+**2. Apply it**, then start the API again:
+
+```bash
+alembic -c app/alembic.ini upgrade head
+```
+
+| Command | What it does |
+|---------|--------------|
+| `alembic -c app/alembic.ini current` | Shows the migration the database is on |
+| `alembic -c app/alembic.ini history` | Lists all migrations |
+| `alembic -c app/alembic.ini upgrade head` | Applies all new migrations |
+| `alembic -c app/alembic.ini downgrade -1` | Undoes the last one. Columns it added are deleted with their data. |
+
+After a downgrade, remove or fix the migration file before starting the API, because the API applies it again. The first migration, `0001`, can't be undone; restore a backup instead.
 
 ### Reset a password
 
@@ -292,7 +356,8 @@ main.py            Entry point for Vercel and `python main.py`
 app/
   main.py          Builds the FastAPI app (`uvicorn app.main:app`)
   core/            Settings, password hashing and access tokens
-  db/              Database URL, sessions and schema upgrades
+  db/              Database URL, sessions and running migrations
+  migrations/      Alembic migrations, one file per change in versions/
   models/          SQLAlchemy tables
   schemas/         Request and response models
   dependencies/    Login, role and plan checks for routes

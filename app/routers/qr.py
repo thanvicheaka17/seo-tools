@@ -8,6 +8,7 @@ from app.db.session import get_db
 from app.dependencies.subscription import require_tool_access
 from app.models import QRAnalytics, QRCode, User
 from app.schemas import QRAnalyticsResponse, QRResponse
+from app.services.link_analytics import tag_qr_destination
 from app.services.ownership import get_qr_for_user, list_qr_codes_for_user
 from app.services.qr import (
     generate_qr,
@@ -32,6 +33,7 @@ def _qr_file_response(qr: QRCode) -> FileResponse:
 @router.post("", response_model=QRResponse, include_in_schema=False)  # a page in the browser
 @router.post("/all", response_model=QRResponse)
 async def create_qr(
+    request: Request,
     content: str = Form(...),
     fill_color: str = Form("black"),
     back_color: str = Form("white"),
@@ -47,7 +49,12 @@ async def create_qr(
     destination = normalize_url(content)
 
     try:
-        image_path = generate_qr(destination, fill_color, back_color, logo_path)
+        image_path = generate_qr(
+            tag_qr_destination(db, destination, request),
+            fill_color,
+            back_color,
+            logo_path,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

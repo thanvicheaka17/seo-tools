@@ -10,6 +10,8 @@ import type {
   SubscriptionResponse,
   QRAnalyticsResponse,
   QRResponse,
+  LinkClicksResponse,
+  LinkDetailsResponse,
   LinkShortenerStatsResponse,
   ShortenLinkResponse,
   ShortLinkCreate,
@@ -154,6 +156,19 @@ export function getAllShortLinks() {
 export function getShortLinkStats(shortCode?: string) {
   const query = shortCode ? `?short_code=${encodeURIComponent(shortCode)}` : "";
   return request<LinkShortenerStatsResponse>(`/stats${query}`);
+}
+
+export function getLinkDetails(shortCode: string) {
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  return request<LinkDetailsResponse>(
+    `/stats/${encodeURIComponent(shortCode)}?timezone=${encodeURIComponent(timeZone ?? "UTC")}`,
+  );
+}
+
+export function getLinkClicks(shortCode: string, limit: number, offset: number) {
+  return request<LinkClicksResponse>(
+    `/stats/${encodeURIComponent(shortCode)}/clicks?limit=${limit}&offset=${offset}`,
+  );
 }
 
 export function updateShortLink(shortCode: string, data: ShortLinkUpdate) {

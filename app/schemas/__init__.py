@@ -10,6 +10,8 @@ from app.schemas.cloaking import CloakingScanResponse
 from app.schemas.clone import CloneBatchRequest, CloneBatchResponse, CloneDownloadRequest
 from app.schemas.link_shortener import (
     CountryClickCount,
+    LinkClicksResponse,
+    LinkDetailsResponse,
     LinkShortenerStatsResponse,
     ShortenLinkResponse,
     ShortLinkClickResponse,
@@ -29,6 +31,8 @@ __all__ = [
     "CloakingScanResponse",
     "CountryClickCount",
     "GoogleOAuthStatus",
+    "LinkClicksResponse",
+    "LinkDetailsResponse",
     "LinkShortenerStatsResponse",
     "LoginRequest",
     "LoginResponse",
