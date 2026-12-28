@@ -2,25 +2,13 @@ import asyncio
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-
 from sqlalchemy.orm import Session
 
+from app.db.session import get_db
 from app.dependencies.auth import get_optional_user
 from app.dependencies.subscription import require_tool_access
-from app.services.amp_service import (
-    build_amp_zip,
-    build_upload_zip,
-    inspect_upload,
-    list_clone_sites,
-    process_sites,
-    process_upload,
-    resolve_upload_output_dir,
-    validate_html,
-)
-from app.services.site_preview import serve_site_file
-from database import get_db
-from models import User
-from schemas.amp import (
+from app.models import User
+from app.schemas.amp import (
     AmpDownloadRequest,
     AmpInspectUploadResponse,
     AmpProcessRequest,
@@ -31,6 +19,17 @@ from schemas.amp import (
     AmpValidateHtmlRequest,
     AmpValidationResult,
 )
+from app.services.amp.service import (
+    build_amp_zip,
+    build_upload_zip,
+    inspect_upload,
+    list_clone_sites,
+    process_sites,
+    process_upload,
+    resolve_upload_output_dir,
+    validate_html,
+)
+from app.services.site_preview import serve_site_file
 
 router = APIRouter(prefix="/amp", tags=["AmpChecker"])
 

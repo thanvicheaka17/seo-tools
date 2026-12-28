@@ -1,4 +1,4 @@
-"""AMP HTML conversion helpers used by amp_service."""
+"""AMP HTML conversion helpers used by app.services.amp.service."""
 
 from .fixer import AMPFixer, FixResult
 from .validate import ensure_validator, validate_file

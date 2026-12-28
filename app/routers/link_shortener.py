@@ -2,10 +2,18 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
+from app.core.config import RESERVED_PATHS
+from app.db.session import get_db
 from app.dependencies.subscription import require_tool_access
-from app.config import RESERVED_PATHS
-from app.services.ownership import get_short_link_for_user, list_short_links_for_user
-from app.services.link_shortener_service import (
+from app.models import Click, ShortLink, User
+from app.schemas import (
+    LinkShortenerStatsResponse,
+    ShortenLinkResponse,
+    ShortLinkCreate,
+    ShortLinkResponse,
+    ShortLinkUpdate,
+)
+from app.services.links import (
     build_short_link_item,
     build_short_link_stats_item,
     build_short_link_stats_summary,
@@ -13,19 +21,11 @@ from app.services.link_shortener_service import (
     get_link_block_reason,
     public_base_url,
 )
+from app.services.ownership import get_short_link_for_user, list_short_links_for_user
 from app.templates.link_error import render_link_error_page
-from app.utils.request_helpers import prefers_html
 from app.utils.geo import get_geo_info
+from app.utils.request_helpers import prefers_html
 from app.utils.short_code import create_unique_short_code, is_valid_short_code
-from database import get_db
-from models import Click, ShortLink, User
-from schemas import (
-    LinkShortenerStatsResponse,
-    ShortenLinkResponse,
-    ShortLinkCreate,
-    ShortLinkResponse,
-    ShortLinkUpdate,
-)
 
 router = APIRouter(tags=["LinkShortener"])
 
@@ -137,13 +137,15 @@ def redirect_short_link(short_code: str, request: Request, db: Session = Depends
     link.clicks += 1
 
     country_code, region = get_geo_info(request)
-    db.add(Click(
-        short_link_id=link.id,
-        country_code=country_code,
-        region=region,
-        user_agent=request.headers.get("user-agent"),
-        referer=request.headers.get("referer"),
-    ))
+    db.add(
+        Click(
+            short_link_id=link.id,
+            country_code=country_code,
+            region=region,
+            user_agent=request.headers.get("user-agent"),
+            referer=request.headers.get("referer"),
+        )
+    )
     db.commit()
 
     return RedirectResponse(link.original_url)

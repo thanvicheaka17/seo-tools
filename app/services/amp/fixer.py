@@ -1,11 +1,11 @@
-from bs4 import BeautifulSoup, Comment, Doctype
-from tinycss2.ast import AtRule, Declaration, ParseError, QualifiedRule
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
-import re
 
 import tinycss2
+from bs4 import BeautifulSoup, Comment, Doctype
+from tinycss2.ast import AtRule, Declaration, ParseError, QualifiedRule
 
 from app.services.amp.css_purger import CSSPurger
 
@@ -22,8 +22,7 @@ AMP_BOILERPLATE_CSS = (
 )
 
 AMP_BOILERPLATE_NOSCRIPT_CSS = (
-    "body{-webkit-animation:none;-moz-animation:none;-ms-animation:none;"
-    "animation:none}"
+    "body{-webkit-animation:none;-moz-animation:none;-ms-animation:none;animation:none}"
 )
 
 AMP_RUNTIME_SRC = "https://cdn.ampproject.org/v0.js"
@@ -60,52 +59,68 @@ AMP_BODY_INLINE_STYLE_LIMIT = 1000
 
 _DECLARATION_AT_RULES = frozenset({"font-face", "page"})
 
-VALID_AMP_LAYOUTS = frozenset({
-    "responsive", "fixed", "fixed-height", "fill", "flex-item",
-    "intrinsic", "nodisplay", "container",
-})
+VALID_AMP_LAYOUTS = frozenset(
+    {
+        "responsive",
+        "fixed",
+        "fixed-height",
+        "fill",
+        "flex-item",
+        "intrinsic",
+        "nodisplay",
+        "container",
+    }
+)
 
-DISALLOWED_LINK_RELS = frozenset({
-    "preload", "modulepreload", "prefetch", "manifest", "stylesheet",
-})
+DISALLOWED_LINK_RELS = frozenset(
+    {
+        "preload",
+        "modulepreload",
+        "prefetch",
+        "manifest",
+        "stylesheet",
+    }
+)
 
-DISALLOWED_ATTRS = frozenset({
-    "a",
-    "aira-label",
-    "alignment",
-    "aria-roledescription",
-    "async",
-    "as",
-    "autocomplete",
-    "bis_skin_checked",
-    "btn-split-text",
-    "containerid",
-    "dataaid",
-    "decoding",
-    "decoration",
-    "defaultfontsize",
-    "desktop-header-transparent",
-    "fetchpriority",
-    "fontscalemultiplier",
-    "i18n",
-    "i18n-tooltip",
-    "icon",
-    "index",
-    "input_id",
-    "loading",
-    "maxlines",
-    "mobile-header-transparent",
-    "overflow-scroll",
-    "shadow",
-    "shape",
-    "sizes",
-    "srcset",
-    "stepname",
-    "thumbsslider",
-    "toggleid",
-    "tooltip",
-    "routerlinkactive",
-})
+DISALLOWED_ATTRS = frozenset(
+    {
+        "a",
+        "aira-label",
+        "alignment",
+        "aria-roledescription",
+        "async",
+        "as",
+        "autocomplete",
+        "bis_skin_checked",
+        "btn-split-text",
+        "containerid",
+        "dataaid",
+        "decoding",
+        "decoration",
+        "defaultfontsize",
+        "desktop-header-transparent",
+        "fetchpriority",
+        "fontscalemultiplier",
+        "i18n",
+        "i18n-tooltip",
+        "icon",
+        "index",
+        "input_id",
+        "loading",
+        "maxlines",
+        "mobile-header-transparent",
+        "overflow-scroll",
+        "shadow",
+        "shape",
+        "sizes",
+        "srcset",
+        "stepname",
+        "thumbsslider",
+        "toggleid",
+        "tooltip",
+        "routerlinkactive",
+    }
+)
 
 TAG_DISALLOWED_ATTRS: dict[str, frozenset[str]] = {
     "a": frozenset({"color", "decoration", "fill", "shadow", "shape", "alt"}),
@@ -118,12 +133,14 @@ TAG_DISALLOWED_ATTRS: dict[str, frozenset[str]] = {
 }
 
 # At-rules AMP amp-custom accepts (plus *keyframes)
-_AMP_ALLOWED_AT_RULES = frozenset({
-    "media",
-    "supports",
-    "font-face",
-    "page",
-})
+_AMP_ALLOWED_AT_RULES = frozenset(
+    {
+        "media",
+        "supports",
+        "font-face",
+        "page",
+    }
+)
 
 IMAGE_SRC_ATTRS = (
     "src",
@@ -148,14 +165,16 @@ CSS_TAG_REWRITES = (
     ("menu", "ul"),
 )
 
-AMP_ALLOWED_FONT_HOSTS = frozenset({
-    "fonts.googleapis.com",
-    "fonts.gstatic.com",
-    "use.typekit.net",
-    "maxcdn.bootstrapcdn.com",
-    "cdn.jsdelivr.net",
-    "cdnjs.cloudflare.com",
-})
+AMP_ALLOWED_FONT_HOSTS = frozenset(
+    {
+        "fonts.googleapis.com",
+        "fonts.gstatic.com",
+        "use.typekit.net",
+        "maxcdn.bootstrapcdn.com",
+        "cdn.jsdelivr.net",
+        "cdnjs.cloudflare.com",
+    }
+)
 
 AMP_CUSTOM_CSS_LIMIT = 75000
 AMP_CUSTOM_CSS_SAFETY = 500
@@ -170,15 +189,17 @@ FORM_CLASS_PREFIXES = (
     "has-warning",
 )
 
-FORM_CLASSES = frozenset({
-    "checkbox-inline",
-    "form-control",
-    "form-group",
-    "input-group",
-    "input-group-addon",
-    "input-group-btn",
-    "radio-inline",
-})
+FORM_CLASSES = frozenset(
+    {
+        "checkbox-inline",
+        "form-control",
+        "form-group",
+        "input-group",
+        "input-group-addon",
+        "input-group-btn",
+        "radio-inline",
+    }
+)
 
 
 @dataclass
@@ -188,7 +209,6 @@ class FixResult:
 
 
 class AMPFixer:
-
     def fix(
         self,
         html: str,
@@ -271,9 +291,11 @@ class AMPFixer:
         for tag in head.find_all("style", {"amp-boilerplate": ""}):
             tag.decompose()
         for ns in head.find_all("noscript"):
-            if ns.find("style", {"amp-boilerplate": True}) or ns.find(
-                "style", {"amp-boilerplate": ""}
-            ) or ns.find("style", attrs={"amp-boilerplate": ""}):
+            if (
+                ns.find("style", {"amp-boilerplate": True})
+                or ns.find("style", {"amp-boilerplate": ""})
+                or ns.find("style", attrs={"amp-boilerplate": ""})
+            ):
                 ns.decompose()
 
     def _strip_amp_head_markup(self, html: str) -> str:
@@ -483,8 +505,14 @@ class AMPFixer:
                 amp_img["layout"] = self._amp_layout_for_media(amp_img)
 
             for attr in (
-                "loading", "decoding", "fetchpriority", "sizes", "srcset",
-                "ref", "async", "as",
+                "loading",
+                "decoding",
+                "fetchpriority",
+                "sizes",
+                "srcset",
+                "ref",
+                "async",
+                "as",
             ):
                 amp_img.attrs.pop(attr, None)
 
@@ -540,11 +568,7 @@ class AMPFixer:
         if not value or value.lower() in ("none", "null", "undefined"):
             return None
 
-        value = (
-            value.replace("&quot;", '"')
-            .replace("&#39;", "'")
-            .replace("&amp;", "&")
-        )
+        value = value.replace("&quot;", '"').replace("&#39;", "'").replace("&amp;", "&")
 
         if value.startswith("//"):
             value = f"https:{value}"
@@ -629,8 +653,7 @@ class AMPFixer:
             amp_iframe["width"] = iframe.get("width") or "300"
             amp_iframe["height"] = iframe.get("height") or "150"
             amp_iframe["sandbox"] = (
-                iframe.get("sandbox")
-                or "allow-scripts allow-same-origin allow-popups"
+                iframe.get("sandbox") or "allow-scripts allow-same-origin allow-popups"
             )
             amp_iframe["layout"] = self._amp_layout_for_media(iframe, default="fixed")
             self._copy_attrs(iframe, amp_iframe, "title", "class", "id", "style")
@@ -668,7 +691,12 @@ class AMPFixer:
 
     def _fix_forms(self, soup):
         form_attrs = (
-            "action", "method", "action-xhr", "target", "enctype", "name",
+            "action",
+            "method",
+            "action-xhr",
+            "target",
+            "enctype",
+            "name",
             "accept-charset",
         )
         for form in soup.find_all("form"):
@@ -721,9 +749,7 @@ class AMPFixer:
                 label.decompose()
 
     def _fix_svg_animation(self, soup):
-        for tag in soup.find_all(
-            ["animatetransform", "animate", "animatemotion", "set"]
-        ):
+        for tag in soup.find_all(["animatetransform", "animate", "animatemotion", "set"]):
             tag.decompose()
 
         for svg in soup.find_all("svg"):
@@ -909,10 +935,7 @@ class AMPFixer:
         html = soup.find("html")
         if not html:
             return False
-        return (
-            html.get("amp") is not None
-            or AMP_HTML_ATTR in (html.attrs or {})
-        )
+        return html.get("amp") is not None or AMP_HTML_ATTR in (html.attrs or {})
 
     def _is_allowed_custom_attr(self, tag_name: str, attr: str) -> bool:
         if tag_name == "style" and attr in ("amp-custom", "amp-boilerplate"):
@@ -925,28 +948,73 @@ class AMPFixer:
             return False
         if "-" in attr and not attr.startswith(("data-", "aria-")):
             standard = {
-                "accept-charset", "accept-encoding", "accept-language",
-                "accept-ranges", "accesskey", "aria-activedescendant",
-                "aria-atomic", "aria-autocomplete", "aria-busy",
-                "aria-checked", "aria-colcount", "aria-colindex",
-                "aria-colspan", "aria-controls", "aria-current",
-                "aria-describedby", "aria-details", "aria-disabled",
-                "aria-dropeffect", "aria-errormessage", "aria-expanded",
-                "aria-flowto", "aria-grabbed", "aria-haspopup",
-                "aria-hidden", "aria-invalid", "aria-keyshortcuts",
-                "aria-label", "aria-labelledby", "aria-level",
-                "aria-live", "aria-modal", "aria-multiline",
-                "aria-multiselectable", "aria-orientation", "aria-owns",
-                "aria-placeholder", "aria-posinset", "aria-pressed",
-                "aria-readonly", "aria-relevant", "aria-required",
-                "aria-roledescription", "aria-rowcount", "aria-rowindex",
-                "aria-rowspan", "aria-selected", "aria-setsize",
-                "aria-sort", "aria-valuemax", "aria-valuemin",
-                "aria-valuenow", "aria-valuetext", "http-equiv",
-                "stroke-width", "stroke-linecap", "stroke-linejoin",
-                "stroke-miterlimit", "fill-rule", "clip-rule",
-                "clip-path", "font-family", "font-size", "font-weight",
-                "text-rendering", "shape-rendering", "xml:space",
+                "accept-charset",
+                "accept-encoding",
+                "accept-language",
+                "accept-ranges",
+                "accesskey",
+                "aria-activedescendant",
+                "aria-atomic",
+                "aria-autocomplete",
+                "aria-busy",
+                "aria-checked",
+                "aria-colcount",
+                "aria-colindex",
+                "aria-colspan",
+                "aria-controls",
+                "aria-current",
+                "aria-describedby",
+                "aria-details",
+                "aria-disabled",
+                "aria-dropeffect",
+                "aria-errormessage",
+                "aria-expanded",
+                "aria-flowto",
+                "aria-grabbed",
+                "aria-haspopup",
+                "aria-hidden",
+                "aria-invalid",
+                "aria-keyshortcuts",
+                "aria-label",
+                "aria-labelledby",
+                "aria-level",
+                "aria-live",
+                "aria-modal",
+                "aria-multiline",
+                "aria-multiselectable",
+                "aria-orientation",
+                "aria-owns",
+                "aria-placeholder",
+                "aria-posinset",
+                "aria-pressed",
+                "aria-readonly",
+                "aria-relevant",
+                "aria-required",
+                "aria-roledescription",
+                "aria-rowcount",
+                "aria-rowindex",
+                "aria-rowspan",
+                "aria-selected",
+                "aria-setsize",
+                "aria-sort",
+                "aria-valuemax",
+                "aria-valuemin",
+                "aria-valuenow",
+                "aria-valuetext",
+                "http-equiv",
+                "stroke-width",
+                "stroke-linecap",
+                "stroke-linejoin",
+                "stroke-miterlimit",
+                "fill-rule",
+                "clip-rule",
+                "clip-path",
+                "font-family",
+                "font-size",
+                "font-weight",
+                "text-rendering",
+                "shape-rendering",
+                "xml:space",
             }
             if attr not in standard and tag_name != "svg":
                 return False
@@ -972,11 +1040,7 @@ class AMPFixer:
                     del tag.attrs[attr]
 
     def _remove_scripts(self, soup):
-        amp_script_ids = {
-            tag["script"]
-            for tag in soup.find_all("amp-script")
-            if tag.get("script")
-        }
+        amp_script_ids = {tag["script"] for tag in soup.find_all("amp-script") if tag.get("script")}
         for script in soup.find_all("script"):
             if script.get("id") in amp_script_ids:
                 continue
@@ -1077,9 +1141,7 @@ class AMPFixer:
         except ValueError:
             return None
 
-    def _rewrite_css_urls(
-        self, css: str, from_dir: Path, base_path: Path, assets: set[str]
-    ) -> str:
+    def _rewrite_css_urls(self, css: str, from_dir: Path, base_path: Path, assets: set[str]) -> str:
         def replacer(match):
             raw = match.group(1).strip().strip("'\"")
             rel = self._resolve_asset_path(raw, from_dir, base_path)
@@ -1107,8 +1169,7 @@ class AMPFixer:
         if not host:
             return False
         return any(
-            host == allowed or host.endswith("." + allowed)
-            for allowed in AMP_ALLOWED_FONT_HOSTS
+            host == allowed or host.endswith("." + allowed) for allowed in AMP_ALLOWED_FONT_HOSTS
         )
 
     def _collect_css(self, soup, base_path: Path | None, assets: set[str]):
@@ -1255,9 +1316,7 @@ class AMPFixer:
         if len(encoded) <= limit:
             return css
 
-        rules = tinycss2.parse_stylesheet(
-            css, skip_comments=True, skip_whitespace=True
-        )
+        rules = tinycss2.parse_stylesheet(css, skip_comments=True, skip_whitespace=True)
         freq = class_freq or {}
         ranked = sorted(
             rules,
@@ -1503,8 +1562,12 @@ class AMPFixer:
 
     def _collect_html_assets(self, soup, assets: set[str]):
         skip_hrefs = {
-            "stylesheet", "canonical", "alternate", "amphtml",
-            "preconnect", "preload",
+            "stylesheet",
+            "canonical",
+            "alternate",
+            "amphtml",
+            "preconnect",
+            "preload",
         }
 
         for tag in soup.find_all(True):
@@ -1536,9 +1599,17 @@ class AMPFixer:
         if not head or not body:
             return
 
-        allowed = frozenset({
-            "base", "link", "meta", "noscript", "script", "style", "title",
-        })
+        allowed = frozenset(
+            {
+                "base",
+                "link",
+                "meta",
+                "noscript",
+                "script",
+                "style",
+                "title",
+            }
+        )
         to_move = []
         for child in list(head.children):
             name = getattr(child, "name", None)
@@ -1608,9 +1679,7 @@ class AMPFixer:
                     kept.append(rule)
             return kept
 
-        rules = tinycss2.parse_stylesheet(
-            css, skip_comments=True, skip_whitespace=True
-        )
+        rules = tinycss2.parse_stylesheet(css, skip_comments=True, skip_whitespace=True)
         return tinycss2.serialize(sanitize_rules(rules))
 
     _IMPORTANT_RE = re.compile(
@@ -1641,7 +1710,7 @@ class AMPFixer:
         )
         css = re.sub(
             r'url\s*\(\s*(["\']?)http://',
-            r'url(\1https://',
+            r"url(\1https://",
             css,
             flags=re.IGNORECASE,
         )
@@ -1653,9 +1722,7 @@ class AMPFixer:
         css = re.sub(r"@media\s+not\s+all\s+and\s+", "@media ", css, flags=re.IGNORECASE)
         css = re.sub(r"@media\s*\{", "@media all{", css)
         css = re.sub(r"--sxs\s*\{[^}]*\}", "", css)
-        css = re.sub(
-            r"\boutline-color\s*:\s*0\b", "outline-color:transparent", css
-        )
+        css = re.sub(r"\boutline-color\s*:\s*0\b", "outline-color:transparent", css)
         css = re.sub(r";\*[^;{}]+", "", css)
         css = re.sub(r"\{\*[^;{}]+;?", "{", css)
         css = re.sub(r";\s*zoom\s*:\s*1\b", "", css, flags=re.IGNORECASE)
@@ -1664,30 +1731,18 @@ class AMPFixer:
 
     def _amp_extension_snippet(self, soup) -> str:
         snippets = []
-        needed = {
-            element
-            for element in AMP_EXTENSIONS
-            if soup.find(element)
-        }
+        needed = {element for element in AMP_EXTENSIONS if soup.find(element)}
         if soup.find("amp-state"):
             needed.add("amp-bind")
 
-        templates = {
-            name
-            for name in AMP_TEMPLATES
-            if soup.find("template", attrs={"type": name})
-        }
+        templates = {name for name in AMP_TEMPLATES if soup.find("template", attrs={"type": name})}
 
         for element in sorted(needed):
             src = AMP_EXTENSIONS[element]
-            snippets.append(
-                f'<script async custom-element="{element}" src="{src}"></script>'
-            )
+            snippets.append(f'<script async custom-element="{element}" src="{src}"></script>')
         for name in sorted(templates):
             src = AMP_TEMPLATES[name]
-            snippets.append(
-                f'<script async custom-template="{name}" src="{src}"></script>'
-            )
+            snippets.append(f'<script async custom-template="{name}" src="{src}"></script>')
         return "".join(snippets)
 
     def _enforce_amp_custom_size(self, soup):

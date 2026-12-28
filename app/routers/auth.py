@@ -4,30 +4,30 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
-from app.config import OAUTH_STATE_COOKIE_NAME, PUBLIC_APP_URL
+from app.core.config import OAUTH_STATE_COOKIE_NAME, PUBLIC_APP_URL
+from app.db.session import get_db
 from app.dependencies.auth import get_optional_user
-from app.services.auth_service import (
-    authenticate_user,
-    get_or_create_google_user,
-    register_user,
-    user_to_dict,
-)
-from app.services.auth_session import attach_auth_cookie
-from app.services.subscription_service import ensure_user_subscription, subscription_to_dict
-from app.services.google_oauth import (
-    build_google_auth_url,
-    exchange_google_code,
-    fetch_google_profile,
-    is_google_oauth_configured,
-)
-from database import get_db
-from schemas.auth import (
+from app.schemas.auth import (
     GoogleOAuthStatus,
     LoginRequest,
     LoginResponse,
     MeResponse,
     RegisterRequest,
 )
+from app.services.auth.google import (
+    build_google_auth_url,
+    exchange_google_code,
+    fetch_google_profile,
+    is_google_oauth_configured,
+)
+from app.services.auth.service import (
+    authenticate_user,
+    get_or_create_google_user,
+    register_user,
+    user_to_dict,
+)
+from app.services.auth.session import attach_auth_cookie
+from app.services.billing.subscriptions import ensure_user_subscription, subscription_to_dict
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -52,7 +52,7 @@ def login(data: LoginRequest, response: Response, db: Session = Depends(get_db))
 
 @router.post("/logout")
 def logout(response: Response):
-    from app.config import ACCESS_TOKEN_COOKIE_NAME, COOKIE_SECURE
+    from app.core.config import ACCESS_TOKEN_COOKIE_NAME, COOKIE_SECURE
 
     response.delete_cookie(
         key=ACCESS_TOKEN_COOKIE_NAME,
@@ -100,7 +100,7 @@ def google_login():
     if not is_google_oauth_configured():
         raise HTTPException(status_code=503, detail="Google login is not configured")
 
-    from app.config import COOKIE_SECURE
+    from app.core.config import COOKIE_SECURE
 
     state = secrets.token_urlsafe(32)
     redirect = RedirectResponse(build_google_auth_url(state), status_code=302)

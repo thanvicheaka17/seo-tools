@@ -32,8 +32,6 @@ COPY --from=frontend /frontend/node_modules ./frontend/node_modules
 COPY --from=frontend /frontend/build ./frontend/build
 
 COPY app ./app
-COPY schemas ./schemas
-COPY database.py main.py models.py ./
 COPY docker/render-start.sh ./docker/render-start.sh
 
 # Reuse the production routes, pointed at processes inside this container.

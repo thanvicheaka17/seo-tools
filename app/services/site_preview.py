@@ -7,9 +7,9 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 
-from app.services.clone_service import _CONTENT_TYPE_EXTS, _sniff_ext
-from app.services.subscription_service import user_can_access_tool
-from models import User
+from app.models import User
+from app.services.billing.subscriptions import user_can_access_tool
+from app.services.clone.service import _CONTENT_TYPE_EXTS, _sniff_ext
 
 # Cloned pages run third-party JavaScript, so every response is sandboxed (CSP
 # ``sandbox`` without allow-same-origin): the page gets an opaque origin and
@@ -22,9 +22,7 @@ from models import User
 # site) are served without a session.
 
 _PREVIEW_HEADERS = {
-    "Content-Security-Policy": (
-        "sandbox allow-scripts allow-forms allow-popups allow-modals"
-    ),
+    "Content-Security-Policy": ("sandbox allow-scripts allow-forms allow-popups allow-modals"),
     "Cache-Control": "private, max-age=300",
     "Referrer-Policy": "no-referrer",
     # Sandboxed pages have a "null" origin; fonts and module scripts need CORS.

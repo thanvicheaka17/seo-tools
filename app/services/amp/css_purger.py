@@ -31,44 +31,88 @@ class CSSPurger:
         re.IGNORECASE,
     )
 
-    _REMOVED_TAGS = frozenset({
-        "canvas",
-        "datalist",
-        "form",
-        "input",
-        "marquee",
-        "option",
-        "optgroup",
-        "select",
-        "template",
-        "textarea",
-    })
+    _REMOVED_TAGS = frozenset(
+        {
+            "canvas",
+            "datalist",
+            "form",
+            "input",
+            "marquee",
+            "option",
+            "optgroup",
+            "select",
+            "template",
+            "textarea",
+        }
+    )
 
-    _COMMON_TAGS = frozenset({
-        "a", "article", "aside", "br", "button", "dd", "div", "dl", "dt",
-        "em", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4",
-        "h5", "h6", "header", "hr", "i", "img", "label", "li", "main", "nav",
-        "ol", "p", "section", "small", "span", "strong", "table", "tbody",
-        "td", "tfoot", "th", "thead", "tr", "ul",
-    })
+    _COMMON_TAGS = frozenset(
+        {
+            "a",
+            "article",
+            "aside",
+            "br",
+            "button",
+            "dd",
+            "div",
+            "dl",
+            "dt",
+            "em",
+            "figcaption",
+            "figure",
+            "footer",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "header",
+            "hr",
+            "i",
+            "img",
+            "label",
+            "li",
+            "main",
+            "nav",
+            "ol",
+            "p",
+            "section",
+            "small",
+            "span",
+            "strong",
+            "table",
+            "tbody",
+            "td",
+            "tfoot",
+            "th",
+            "thead",
+            "tr",
+            "ul",
+        }
+    )
 
-    _PASSTHROUGH_AT_RULES = frozenset({
-        "font-face",
-        "page",
-    })
+    _PASSTHROUGH_AT_RULES = frozenset(
+        {
+            "font-face",
+            "page",
+        }
+    )
 
-    _DROP_AT_RULES = frozenset({
-        "import",
-        "viewport",
-        "container",
-        "layer",
-        "property",
-        "scope",
-        "starting-style",
-        "charset",
-        "namespace",
-        "document",
-    })
+    _DROP_AT_RULES = frozenset(
+        {
+            "import",
+            "viewport",
+            "container",
+            "layer",
+            "property",
+            "scope",
+            "starting-style",
+            "charset",
+            "namespace",
+            "document",
+        }
+    )
 
     _ANIMATION_RE = re.compile(
         r"animation(?:-name)?\s*:\s*([a-zA-Z0-9_-]+)",
@@ -92,63 +136,188 @@ class CSSPurger:
         r")",
         re.IGNORECASE,
     )
-    _MODIFIER_NAMES = frozenset({
-        "active", "collapsed", "current", "disabled", "expanded", "fade",
-        "first", "focus", "hidden", "hide", "hover", "in", "last", "open",
-        "selected", "show", "visible",
-    })
+    _MODIFIER_NAMES = frozenset(
+        {
+            "active",
+            "collapsed",
+            "current",
+            "disabled",
+            "expanded",
+            "fade",
+            "first",
+            "focus",
+            "hidden",
+            "hide",
+            "hover",
+            "in",
+            "last",
+            "open",
+            "selected",
+            "show",
+            "visible",
+        }
+    )
     _MODIFIER_PREFIXES = ("is-", "has-", "js-")
     _MODIFIER_SUFFIXES = (
-        "-active", "-collapsed", "-current", "-disabled", "-expanded",
-        "-first", "-focus", "-hidden", "-hide", "-hover", "-last", "-open",
-        "-selected", "-show", "-visible",
+        "-active",
+        "-collapsed",
+        "-current",
+        "-disabled",
+        "-expanded",
+        "-first",
+        "-focus",
+        "-hidden",
+        "-hide",
+        "-hover",
+        "-last",
+        "-open",
+        "-selected",
+        "-show",
+        "-visible",
     )
-    _RESPONSIVE_COL_RE = re.compile(
-        r"^col-(xs|sm|md|lg)(?:-(?:offset-)?\d+)?$"
-    )
+    _RESPONSIVE_COL_RE = re.compile(r"^col-(xs|sm|md|lg)(?:-(?:offset-)?\d+)?$")
     _RESPONSIVE_PREFIXES = (
-        "col-xs-", "col-sm-", "col-md-", "col-lg-",
-        "col-xs-offset-", "col-sm-offset-", "col-md-offset-", "col-lg-offset-",
-        "hidden-", "visible-", "visible-xs", "visible-sm", "visible-md", "visible-lg",
-        "pull-xs-", "pull-sm-", "pull-md-", "pull-lg-",
-        "d-none", "d-block", "d-inline", "d-flex", "d-xs-", "d-sm-", "d-md-", "d-lg-",
-        "offset-xs-", "offset-sm-", "offset-md-", "offset-lg-",
+        "col-xs-",
+        "col-sm-",
+        "col-md-",
+        "col-lg-",
+        "col-xs-offset-",
+        "col-sm-offset-",
+        "col-md-offset-",
+        "col-lg-offset-",
+        "hidden-",
+        "visible-",
+        "visible-xs",
+        "visible-sm",
+        "visible-md",
+        "visible-lg",
+        "pull-xs-",
+        "pull-sm-",
+        "pull-md-",
+        "pull-lg-",
+        "d-none",
+        "d-block",
+        "d-inline",
+        "d-flex",
+        "d-xs-",
+        "d-sm-",
+        "d-md-",
+        "d-lg-",
+        "offset-xs-",
+        "offset-sm-",
+        "offset-md-",
+        "offset-lg-",
         "navbar-",
     )
-    _TYPOGRAPHY_TAGS = frozenset({
-        "a", "button", "em", "h1", "h2", "h3", "h4", "h5", "h6",
-        "label", "li", "ol", "p", "small", "strong", "ul",
-    })
+    _TYPOGRAPHY_TAGS = frozenset(
+        {
+            "a",
+            "button",
+            "em",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "label",
+            "li",
+            "ol",
+            "p",
+            "small",
+            "strong",
+            "ul",
+        }
+    )
 
     _MODAL_POPUP_KEYWORDS = ("modal", "popup", "pop-up", "pop_up", "lightbox")
     _MODAL_POPUP_OVERLAY_KEYWORDS = (
-        "modal", "popup", "lightbox", "dialog", "backdrop",
+        "modal",
+        "popup",
+        "lightbox",
+        "dialog",
+        "backdrop",
     )
-    _MODAL_POPUP_EXACT = frozenset({
-        "dialog", "lightbox", "md-overlay", "modal", "modal-backdrop",
-        "modal-body", "modal-content", "modal-dialog", "modal-footer",
-        "modal-header", "modal-open", "modal-overlay", "modal-title",
-        "modal-wrapper", "nifty-modal", "overlay", "page-overlay",
-        "popover", "pop-up", "popup", "popup-container", "popup-modal",
-        "popup-overlay", "screen-overlay", "site-overlay",
-        "fancybox", "fancybox-container", "fancybox-bg", "fancybox-inner",
-        "fancybox-content", "fancybox-slide", "fancybox-toolbar",
-    })
+    _MODAL_POPUP_EXACT = frozenset(
+        {
+            "dialog",
+            "lightbox",
+            "md-overlay",
+            "modal",
+            "modal-backdrop",
+            "modal-body",
+            "modal-content",
+            "modal-dialog",
+            "modal-footer",
+            "modal-header",
+            "modal-open",
+            "modal-overlay",
+            "modal-title",
+            "modal-wrapper",
+            "nifty-modal",
+            "overlay",
+            "page-overlay",
+            "popover",
+            "pop-up",
+            "popup",
+            "popup-container",
+            "popup-modal",
+            "popup-overlay",
+            "screen-overlay",
+            "site-overlay",
+            "fancybox",
+            "fancybox-container",
+            "fancybox-bg",
+            "fancybox-inner",
+            "fancybox-content",
+            "fancybox-slide",
+            "fancybox-toolbar",
+        }
+    )
     # Only these (plus *-modal / *-popup roots) cause the element to be removed
-    _MODAL_POPUP_ROOT_CLASSES = frozenset({
-        "dialog", "finance-popup", "layer-popup", "lightbox", "md-overlay",
-        "modal", "modal-backdrop", "modal-open", "modal-wrapper",
-        "nifty-modal", "overlay", "page-overlay", "popup-container",
-        "popup-modal", "popup-overlay", "screen-overlay", "site-overlay",
-        "fancybox", "fancybox-container",
-    })
-    _MODAL_POPUP_CONTAINER_TAGS = frozenset({
-        "article", "aside", "dialog", "div", "footer", "header", "main",
-        "nav", "section",
-    })
+    _MODAL_POPUP_ROOT_CLASSES = frozenset(
+        {
+            "dialog",
+            "finance-popup",
+            "layer-popup",
+            "lightbox",
+            "md-overlay",
+            "modal",
+            "modal-backdrop",
+            "modal-open",
+            "modal-wrapper",
+            "nifty-modal",
+            "overlay",
+            "page-overlay",
+            "popup-container",
+            "popup-modal",
+            "popup-overlay",
+            "screen-overlay",
+            "site-overlay",
+            "fancybox",
+            "fancybox-container",
+        }
+    )
+    _MODAL_POPUP_CONTAINER_TAGS = frozenset(
+        {
+            "article",
+            "aside",
+            "dialog",
+            "div",
+            "footer",
+            "header",
+            "main",
+            "nav",
+            "section",
+        }
+    )
     _MODAL_ROOT_SUFFIXES = ("-modal", "-popup", "-lightbox", "-dialog")
     _MODAL_ROOT_PREFIXES = (
-        "modal-", "popup-", "fancybox-", "nifty-modal", "md-overlay",
+        "modal-",
+        "popup-",
+        "fancybox-",
+        "nifty-modal",
+        "md-overlay",
     )
 
     def purge(self, css: str, usage: dict) -> str:
@@ -193,10 +362,7 @@ class CSSPurger:
             if not classes:
                 continue
             class_list = classes if isinstance(classes, list) else classes.split()
-            filtered = [
-                name for name in class_list
-                if not self._is_modal_popup_name(name)
-            ]
+            filtered = [name for name in class_list if not self._is_modal_popup_name(name)]
             if filtered:
                 tag["class"] = filtered
             else:
@@ -234,13 +400,10 @@ class CSSPurger:
         if "position:fixed" not in compact:
             return False
 
-        covers_viewport = (
-            ("100vw" in compact and "100vh" in compact)
-            or (
-                re.search(r"width:100%", compact)
-                and re.search(r"height:100%", compact)
-                and ("top:0" in compact or "inset:0" in compact)
-            )
+        covers_viewport = ("100vw" in compact and "100vh" in compact) or (
+            re.search(r"width:100%", compact)
+            and re.search(r"height:100%", compact)
+            and ("top:0" in compact or "inset:0" in compact)
         )
         if not covers_viewport:
             return False
@@ -299,19 +462,14 @@ class CSSPurger:
             if tag.name in self._MODAL_POPUP_CONTAINER_TAGS and (
                 lower.endswith(self._MODAL_ROOT_SUFFIXES)
                 or lower in self._MODAL_POPUP_EXACT
-                or lower.startswith(
-                    ("fancybox-", "nifty-modal", "popup-overlay", "modal-backdrop")
-                )
+                or lower.startswith(("fancybox-", "nifty-modal", "popup-overlay", "modal-backdrop"))
             ):
                 return True
 
         return False
 
     def _selector_modal_popup_names(self, selector: str) -> list[str]:
-        return (
-            self._CLASS_RE.findall(selector)
-            + self._ID_RE.findall(selector)
-        )
+        return self._CLASS_RE.findall(selector) + self._ID_RE.findall(selector)
 
     def _is_modal_popup_subject(self, selector: str) -> bool:
         """Drop CSS only when the rightmost subject targets a modal/popup root."""
@@ -446,11 +604,7 @@ class CSSPurger:
     def _purge_qualified(self, rule):
         selector_text = tinycss2.serialize(rule.prelude).strip()
 
-        selectors = [
-            s.strip()
-            for s in selector_text.split(",")
-            if s.strip()
-        ]
+        selectors = [s.strip() for s in selector_text.split(",") if s.strip()]
 
         used_selectors = []
 
@@ -461,9 +615,7 @@ class CSSPurger:
         if not used_selectors:
             return None
 
-        rule.prelude = tinycss2.parse_component_value_list(
-            ",".join(used_selectors)
-        )
+        rule.prelude = tinycss2.parse_component_value_list(",".join(used_selectors))
 
         return rule
 
@@ -475,10 +627,7 @@ class CSSPurger:
         return tags
 
     def _has_icon_classes(self) -> bool:
-        return any(
-            self._ICON_CLASS_RE.match(name)
-            for name in self._usage["classes"]
-        )
+        return any(self._ICON_CLASS_RE.match(name) for name in self._usage["classes"])
 
     def _has_glyphicon_classes(self) -> bool:
         return "__glyphicon__" in self._usage["classes"]
@@ -487,9 +636,7 @@ class CSSPurger:
         return "__carousel__" in self._usage["classes"]
 
     def _glyphicon_family_used(self, name: str) -> bool:
-        return self._has_glyphicon_classes() and bool(
-            self._GLYPHICON_CLASS_RE.match(name)
-        )
+        return self._has_glyphicon_classes() and bool(self._GLYPHICON_CLASS_RE.match(name))
 
     def _carousel_family_used(self, name: str) -> bool:
         if not self._has_carousel_classes():
@@ -521,9 +668,7 @@ class CSSPurger:
         if not self._breakpoints_used and not self._is_stitches_site:
             # Still keep desktop/mobile/tablet variants when either is present
             if name in ("desktop", "mobile", "tablet"):
-                return bool(
-                    self._usage["classes"] & {"desktop", "mobile", "tablet"}
-                )
+                return bool(self._usage["classes"] & {"desktop", "mobile", "tablet"})
             return False
 
         match = re.match(r"^col-(xs|sm|md|lg)", name)
@@ -543,7 +688,9 @@ class CSSPurger:
         if "media-only" in name.lower():
             return self._is_stitches_site
 
-        if name.startswith(("pull-", "d-none", "d-block", "d-inline", "d-flex", "d-xs-", "d-sm-", "d-md-", "d-lg-")):
+        if name.startswith(
+            ("pull-", "d-none", "d-block", "d-inline", "d-flex", "d-xs-", "d-sm-", "d-md-", "d-lg-")
+        ):
             return bool(self._breakpoints_used) or self._is_stitches_site
 
         return False
@@ -576,9 +723,7 @@ class CSSPurger:
     def _classes_match(self, classes: list[str]) -> bool:
         if not classes:
             return False
-        required = [
-            name for name in classes if not self._is_modifier_class(name)
-        ]
+        required = [name for name in classes if not self._is_modifier_class(name)]
         if not required:
             required = classes
         # Keep if ANY required class is used (subject-friendly). Requiring every
@@ -655,17 +800,13 @@ class CSSPurger:
         if tags:
             if tags.issubset(self._TYPOGRAPHY_TAGS):
                 return tags.issubset(self._usage["tags"])
-            return not tags.issubset(self._COMMON_TAGS) and tags.issubset(
-                self._usage["tags"]
-            )
+            return not tags.issubset(self._COMMON_TAGS) and tags.issubset(self._usage["tags"])
         return False
 
     def _selector_references_usage(self, selector: str) -> bool:
         classes = self._CLASS_RE.findall(selector)
         if classes:
-            required = [
-                name for name in classes if not self._is_modifier_class(name)
-            ]
+            required = [name for name in classes if not self._is_modifier_class(name)]
             if not required:
                 required = classes
             return any(name in self._usage["classes"] for name in required)
@@ -712,15 +853,10 @@ class CSSPurger:
                 segments = self._selector_segments(selector)
                 if segments:
                     required = [
-                        segment
-                        for segment in segments
-                        if self._segment_is_required(segment)
+                        segment for segment in segments if self._segment_is_required(segment)
                     ]
                     if required:
-                        result = all(
-                            self._segment_matches(segment)
-                            for segment in required
-                        )
+                        result = all(self._segment_matches(segment) for segment in required)
                     else:
                         result = False
                 else:

@@ -60,7 +60,9 @@ def _clean_ipwho_payload(address: str, payload: Any) -> dict[str, Any]:
         "longitude": payload.get("longitude"),
         "timezone": timezone_name,
         "org": payload.get("org"),
-        "isp": payload.get("connection", {}).get("isp") if isinstance(payload.get("connection"), dict) else payload.get("isp"),
+        "isp": payload.get("connection", {}).get("isp")
+        if isinstance(payload.get("connection"), dict)
+        else payload.get("isp"),
         "error": payload.get("message") or payload.get("error"),
     }
 
@@ -91,11 +93,13 @@ def get_ip_by_value(address: str) -> dict[str, Any]:
     except Exception as exc:  # pragma: no cover - simple API fallthrough
         return {
             "count": 1,
-            "results": [{
-                "ip": address,
-                "success": False,
-                "error": str(exc),
-            }],
+            "results": [
+                {
+                    "ip": address,
+                    "success": False,
+                    "error": str(exc),
+                }
+            ],
         }
 
 
@@ -113,11 +117,13 @@ def get_ip(payload: Any = Body(default=None)):
             data = response.json()
             results.append(_clean_ipwho_payload(address, data))
         except Exception as exc:  # pragma: no cover - simple API fallthrough
-            results.append({
-                "ip": address,
-                "success": False,
-                "error": str(exc),
-            })
+            results.append(
+                {
+                    "ip": address,
+                    "success": False,
+                    "error": str(exc),
+                }
+            )
 
     return {
         "count": len(results),

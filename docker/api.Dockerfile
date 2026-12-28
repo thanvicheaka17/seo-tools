@@ -13,8 +13,6 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && python -m camoufox fetch
 
 COPY app ./app
-COPY schemas ./schemas
-COPY database.py main.py models.py ./
 COPY docker/api-entrypoint.sh ./docker/api-entrypoint.sh
 COPY .amp-validator/package.json .amp-validator/package-lock.json ./.amp-validator/
 
@@ -28,4 +26,4 @@ EXPOSE 9000
 
 ENTRYPOINT ["/app/docker/api-entrypoint.sh"]
 # Railway injects PORT; docker compose uses 9000 by default.
-CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-9000}"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-9000}"]

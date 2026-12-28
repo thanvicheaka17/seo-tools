@@ -1,18 +1,14 @@
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.config import ADMIN_EMAIL, ROLE_SUPER_ADMIN, ROLE_STAFF
+from app.core.config import ADMIN_EMAIL, ROLE_SUPER_ADMIN
+from app.models import QRCode, ShortLink, User
 from app.services.roles import is_super_admin
-from models import QRCode, ShortLink, User
 
 
 def get_super_admin(db: Session) -> User | None:
     email = ADMIN_EMAIL.strip().lower()
-    return (
-        db.query(User)
-        .filter(User.email == email, User.role == ROLE_SUPER_ADMIN)
-        .first()
-    )
+    return db.query(User).filter(User.email == email, User.role == ROLE_SUPER_ADMIN).first()
 
 
 def backfill_resource_owners(db: Session) -> None:

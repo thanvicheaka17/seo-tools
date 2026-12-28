@@ -8,12 +8,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.db.session import get_db
 from app.dependencies.auth import get_optional_user
 from app.dependencies.subscription import require_tool_access
-from app.services import clone_jobs
-from app.services.site_preview import serve_site_file
-from database import get_db
-from app.services.clone_service import (
+from app.models import User
+from app.schemas.clone import CloneBatchRequest, CloneBatchResponse, CloneDownloadRequest
+from app.services.clone import jobs as clone_jobs
+from app.services.clone.service import (
     _group_seeds_by_host,
     build_clone_zip,
     clean_url,
@@ -21,8 +22,7 @@ from app.services.clone_service import (
     run_clone_parallel_by_domain,
     run_clone_parallel_by_domain_events,
 )
-from models import User
-from schemas.clone import CloneBatchRequest, CloneBatchResponse, CloneDownloadRequest
+from app.services.site_preview import serve_site_file
 
 router = APIRouter(prefix="/clone", tags=["WebsiteClone"])
 

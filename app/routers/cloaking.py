@@ -4,9 +4,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends
 
 from app.dependencies.subscription import require_tool_access
-from app.services.cloaking_service import scan_url
-from models import User
-from schemas.cloaking import CloakingScanResponse
+from app.models import User
+from app.schemas.cloaking import CloakingScanResponse
+from app.services.cloaking import scan_url
 
 router = APIRouter(prefix="/cloaking", tags=["CloakingChecker"])
 

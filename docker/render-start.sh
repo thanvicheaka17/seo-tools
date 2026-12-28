@@ -9,7 +9,7 @@ sed "s/__PORT__/${PORT:-10000}/" /etc/nginx/app.conf.template > /etc/nginx/conf.
 
 trap 'kill $(jobs -p) 2>/dev/null; wait; exit 0' TERM INT
 
-uvicorn main:app --host 127.0.0.1 --port 9001 &
+uvicorn app.main:app --host 127.0.0.1 --port 9001 &
 (cd frontend && NODE_ENV=production HOST=127.0.0.1 PORT=3001 \
   exec node node_modules/@react-router/serve/bin.js ./build/server/index.js) &
 

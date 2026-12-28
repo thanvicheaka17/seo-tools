@@ -1,10 +1,10 @@
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.db.session import get_db
 from app.dependencies.auth import get_current_user
-from app.services.subscription_service import user_can_access_tool
-from database import get_db
-from models import User
+from app.models import User
+from app.services.billing.subscriptions import user_can_access_tool
 
 
 def require_tool_access(tool_id: str):
@@ -15,7 +15,7 @@ def require_tool_access(tool_id: str):
         if not user_can_access_tool(db, user, tool_id):
             raise HTTPException(
                 status_code=403,
-                detail=f"Your plan does not include access to this tool. Upgrade to Pro to unlock all tools.",
+                detail="Your plan does not include access to this tool. Upgrade to Pro to unlock all tools.",
             )
         return user
 

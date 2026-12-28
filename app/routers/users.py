@@ -1,21 +1,21 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.config import ROLE_SUPER_ADMIN
+from app.core.config import ROLE_SUPER_ADMIN
+from app.db.session import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.roles import require_super_admin
-from app.services.auth_service import user_to_dict
-from app.services.subscription_service import assign_user_plan
-from app.services.user_service import (
+from app.models import User
+from app.schemas.user import UserCreate, UserDetailResponse, UserUpdate
+from app.services.auth.service import user_to_dict
+from app.services.billing.subscriptions import assign_user_plan
+from app.services.users import (
     create_user,
     deactivate_user,
     get_user,
     list_users,
     update_user,
 )
-from database import get_db
-from models import User
-from schemas.user import UserCreate, UserDetailResponse, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -27,7 +27,9 @@ def _user_detail(user: User) -> dict:
     }
 
 
-@router.get("", response_model=list[UserDetailResponse], include_in_schema=False)  # a page in the browser
+@router.get(
+    "", response_model=list[UserDetailResponse], include_in_schema=False
+)  # a page in the browser
 @router.get("/all", response_model=list[UserDetailResponse])
 def get_users(
     db: Session = Depends(get_db),
@@ -52,7 +54,9 @@ def get_user_by_id(
     return _user_detail(user)
 
 
-@router.post("", response_model=UserDetailResponse, status_code=201, include_in_schema=False)  # a page in the browser
+@router.post(
+    "", response_model=UserDetailResponse, status_code=201, include_in_schema=False
+)  # a page in the browser
 @router.post("/all", response_model=UserDetailResponse, status_code=201)
 def create_user_account(
     data: UserCreate,

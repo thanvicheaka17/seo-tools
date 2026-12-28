@@ -1,4 +1,4 @@
-from app.config import ROLE_SUPER_ADMIN
+from app.core.config import ROLE_SUPER_ADMIN
 
 
 def is_super_admin(user) -> bool:

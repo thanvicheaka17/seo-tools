@@ -4,25 +4,10 @@ import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.db.session import get_db
 from app.dependencies.auth import get_current_user
-from app.services.stripe_service import (
-    create_billing_portal_session,
-    create_checkout_session,
-    handle_stripe_webhook,
-    is_stripe_configured,
-    stripe_publishable_key,
-    sync_subscription_from_stripe,
-)
-from app.services.subscription_service import (
-    cancel_subscription,
-    list_active_plans,
-    plan_to_dict,
-    subscribe_user,
-    subscription_to_dict,
-)
-from database import get_db
-from models import User
-from schemas.subscription import (
+from app.models import User
+from app.schemas.subscription import (
     BillingPortalResponse,
     CheckoutRequest,
     CheckoutResponse,
@@ -30,6 +15,21 @@ from schemas.subscription import (
     StripeConfigResponse,
     SubscribeRequest,
     SubscriptionResponse,
+)
+from app.services.billing.stripe import (
+    create_billing_portal_session,
+    create_checkout_session,
+    handle_stripe_webhook,
+    is_stripe_configured,
+    stripe_publishable_key,
+    sync_subscription_from_stripe,
+)
+from app.services.billing.subscriptions import (
+    cancel_subscription,
+    list_active_plans,
+    plan_to_dict,
+    subscribe_user,
+    subscription_to_dict,
 )
 
 logger = logging.getLogger(__name__)

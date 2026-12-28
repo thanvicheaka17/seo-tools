@@ -6,7 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from app.config import AMP_VALIDATOR_DIR, BASE_DIR
+from app.core.config import AMP_VALIDATOR_DIR, BASE_DIR
 
 _CLI = AMP_VALIDATOR_DIR / "node_modules" / ".bin" / "amphtml-validator"
 
@@ -20,9 +20,7 @@ def ensure_validator() -> Path:
             cwd=str(BASE_DIR),
         )
     if not _CLI.is_file():
-        raise RuntimeError(
-            "amphtml-validator CLI not found. Run npm ci in .amp-validator."
-        )
+        raise RuntimeError("amphtml-validator CLI not found. Run npm ci in .amp-validator.")
     return _CLI
 
 

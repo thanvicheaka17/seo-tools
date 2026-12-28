@@ -1,11 +1,15 @@
+import os
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.orm import Session
-import os
 
+from app.db.session import get_db
 from app.dependencies.subscription import require_tool_access
+from app.models import QRAnalytics, QRCode, User
+from app.schemas import QRAnalyticsResponse, QRResponse
 from app.services.ownership import get_qr_for_user, list_qr_codes_for_user
-from app.services.qr_service import (
+from app.services.qr import (
     generate_qr,
     get_qr_or_404,
     normalize_url,
@@ -14,9 +18,6 @@ from app.services.qr_service import (
     save_logo,
 )
 from app.utils.request_helpers import prefers_html
-from database import get_db
-from models import QRAnalytics, QRCode, User
-from schemas import QRAnalyticsResponse, QRResponse
 
 router = APIRouter(prefix="/qr", tags=["QRGenerator"])
 
@@ -122,8 +123,7 @@ def get_qr_analytics(
     "/{code}",
     summary="Redirect scan to destination",
     description=(
-        "Used when someone scans a QR code. "
-        "Set **preview=true** to test without a redirect."
+        "Used when someone scans a QR code. Set **preview=true** to test without a redirect."
     ),
 )
 def redirect_qr(

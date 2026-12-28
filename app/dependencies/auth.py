@@ -1,11 +1,11 @@
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.config import ACCESS_TOKEN_COOKIE_NAME
-from app.services.auth_service import get_user_by_id
-from app.services.jwt_service import decode_access_token
-from database import get_db
-from models import User
+from app.core.config import ACCESS_TOKEN_COOKIE_NAME
+from app.core.security import decode_access_token
+from app.db.session import get_db
+from app.models import User
+from app.services.auth.service import get_user_by_id
 
 
 def extract_access_token(request: Request) -> str | None:

@@ -6,7 +6,7 @@ services:
       dockerfile: docker/api.Dockerfile
     env_file:
       - .env
-    command: uvicorn main:app --host 0.0.0.0 --port ${APP_PORT:-9000} --reload --reload-dir app --reload-dir schemas
+    command: uvicorn app.main:app --host 0.0.0.0 --port ${APP_PORT:-9000} --reload --reload-dir app
     expose:
       - "9000"
     environment:
@@ -32,10 +32,6 @@ services:
       - flaresolverr
     volumes:
       - ./app:/app/app
-      - ./schemas:/app/schemas
-      - ./database.py:/app/database.py
-      - ./main.py:/app/main.py
-      - ./models.py:/app/models.py
       - ./uploads:/app/uploads
       - ./database.db:/app/database.db
       - ./.amp-validator:/app/.amp-validator
