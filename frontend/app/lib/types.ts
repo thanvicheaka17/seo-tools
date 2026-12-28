@@ -135,6 +135,8 @@ export interface LinkDetailsResponse {
     first_clicked_at: string | null;
     last_clicked_at: string | null;
     top_countries: Counts;
+    /** Every country, for the map. */
+    clicks_by_country: Counts;
     top_cities: Counts;
     devices: Counts;
     os: Counts;

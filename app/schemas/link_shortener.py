@@ -131,6 +131,7 @@ class LinkStats(BaseModel):
     first_clicked_at: datetime | None
     last_clicked_at: datetime | None
     top_countries: dict[str, int]
+    clicks_by_country: dict[str, int]  # every country, for the map
     top_cities: dict[str, int]
     devices: dict[str, int]
     os: dict[str, int]

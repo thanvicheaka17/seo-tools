@@ -97,6 +97,7 @@ def summarize_clicks(rows: list[Row], days: int, timezone_name: str) -> dict:
         local_hours[clicked_at.astimezone(zone).hour] += 1
     dates = [today - timedelta(days=offset) for offset in range(days - 1, -1, -1)]
     known_times = [value for value in times if value]
+    countries = [row.country_code or "Unknown" for row in rows]
 
     return {
         "total_clicks": len(rows),
@@ -107,7 +108,8 @@ def summarize_clicks(rows: list[Row], days: int, timezone_name: str) -> dict:
         "qr_scans": sum(row.utm_medium == QR_MEDIUM for row in rows),
         "first_clicked_at": min(known_times, default=None),
         "last_clicked_at": max(known_times, default=None),
-        "top_countries": _top((row.country_code or "Unknown" for row in rows), "OTHER"),
+        "top_countries": _top(countries, "OTHER"),
+        "clicks_by_country": dict(Counter(countries).most_common()),
         "top_cities": _top(row.city for row in rows),
         "devices": _top(client.device for client in clients),
         "os": _top(client.os for client in clients),

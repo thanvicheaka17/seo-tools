@@ -6,6 +6,7 @@ import type { LinkClicksResponse, LinkDetailsResponse } from "~/lib/types";
 import { AppShell } from "~/components/app-shell";
 import { BarList, ColumnChart } from "~/components/link-shortener/charts";
 import { ClicksTable } from "~/components/link-shortener/clicks-table";
+import { WorldMap } from "~/components/link-shortener/world-map";
 import { ProtectedRoute } from "~/components/protected-route";
 import { ToolAccessRoute } from "~/components/subscription/tool-access-route";
 import { useToast } from "~/components/toast";
@@ -150,6 +151,12 @@ function LinkDetails({ code }: { code: string }) {
             }))}
         />
       </section>
+
+      <WorldMap
+        title="Clicks by country"
+        counts={stats.clicks_by_country}
+        formatName={countryName}
+      />
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <BarList title="Countries" counts={stats.top_countries} formatName={countryName} />

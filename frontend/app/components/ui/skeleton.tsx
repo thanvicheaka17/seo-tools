@@ -130,6 +130,10 @@ export function LinkDetailsSkeleton() {
           </Card>
         ))}
       </div>
+      <Card>
+        <Skeleton className="mb-4 h-4 w-32" />
+        <Skeleton className="mx-auto aspect-[960/418] max-w-4xl" />
+      </Card>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {times(3, (list) => (
           <Card key={list} padding="sm" className="space-y-4">

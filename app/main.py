@@ -21,6 +21,7 @@ from app.routers import (
     qr,
     subscriptions,
     users,
+    websocket,
 )
 from app.services.startup import prepare_data
 
@@ -75,6 +76,7 @@ def create_app() -> FastAPI:
     app.include_router(clone.router)
     app.include_router(cloaking.router)
     app.include_router(amp.router)
+    app.include_router(websocket.router)
 
     return app
 
