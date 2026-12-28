@@ -312,22 +312,24 @@ function QrPreviewPanel({
             <p className="text-sm text-foreground-muted">Enter a URL to see preview</p>
           </div>
         ) : loading && !previewDataUrl ? (
-          <div className="relative z-10 flex flex-col items-center gap-3 py-12">
-            <div className="h-10 w-10 animate-spin rounded-full border-2 border-border border-t-brand" />
-            <p className="text-sm text-foreground-muted">Updating preview...</p>
+          <div role="status" className="relative z-10 w-full max-w-[200px]">
+            <span className="sr-only">Updating preview</span>
+            <div className="opacity-20">
+              <div
+                className="aspect-square animate-pulse rounded-lg motion-reduce:animate-none"
+                style={{ backgroundColor: fillColor }}
+              />
+            </div>
           </div>
         ) : previewDataUrl ? (
           <div className="relative z-10">
             <img
               src={previewDataUrl}
               alt="QR code preview"
-              className="h-auto w-full max-w-[200px] rounded-lg shadow-lg ring-1 ring-black/5"
+              className={`h-auto w-full max-w-[200px] rounded-lg shadow-lg ring-1 ring-black/5 ${
+                loading ? "animate-pulse" : ""
+              }`}
             />
-            {loading && (
-              <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-white/60">
-                <div className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-brand" />
-              </div>
-            )}
           </div>
         ) : (
           <p className="relative z-10 text-sm text-red-400">Could not render preview</p>

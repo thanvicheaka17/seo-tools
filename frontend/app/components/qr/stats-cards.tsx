@@ -1,19 +1,23 @@
 import type { ReactNode } from "react";
 import type { QRResponse } from "~/lib/types";
 import { Card } from "../ui/card";
+import { Skeleton } from "../ui/skeleton";
 
 interface QrStatsCardsProps {
   qrCodes: QRResponse[];
+  loading?: boolean;
 }
 
 function StatRowCard({
   label,
   value,
   icon,
+  loading,
 }: {
   label: string;
   value: string | number;
   icon: ReactNode;
+  loading?: boolean;
 }) {
   return (
     <Card padding="md" className="border-border bg-surface-raised">
@@ -29,9 +33,13 @@ function StatRowCard({
             {label}
           </p>
         </div>
-        <p className="truncate text-2xl font-semibold tabular-nums tracking-tight text-foreground">
-          {value}
-        </p>
+        {loading ? (
+          <Skeleton className="h-8 w-12" />
+        ) : (
+          <p className="truncate text-2xl font-semibold tabular-nums tracking-tight text-foreground">
+            {value}
+          </p>
+        )}
       </div>
     </Card>
   );
@@ -95,7 +103,7 @@ function IconTrophy({ className = "h-[18px] w-[18px]" }: { className?: string })
   );
 }
 
-export function QrStatsCards({ qrCodes }: QrStatsCardsProps) {
+export function QrStatsCards({ qrCodes, loading }: QrStatsCardsProps) {
   const totalDownloads = qrCodes.reduce((sum, qr) => sum + qr.downloads, 0);
   const topQr = qrCodes.reduce<QRResponse | null>(
     (best, qr) => (!best || qr.downloads > best.downloads ? qr : best),
@@ -108,21 +116,25 @@ export function QrStatsCards({ qrCodes }: QrStatsCardsProps) {
         label="Total QR Codes"
         value={qrCodes.length || "-"}
         icon={<IconQr />}
+        loading={loading}
       />
       <StatRowCard
         label="Total Downloads"
         value={qrCodes.length ? totalDownloads : "-"}
         icon={<IconDownload />}
+        loading={loading}
       />
       <StatRowCard
         label="Avg. Downloads"
         value={qrCodes.length ? (totalDownloads / qrCodes.length).toFixed(1) : "-"}
         icon={<IconAvg />}
+        loading={loading}
       />
       <StatRowCard
         label="Most Downloaded"
         value={topQr && topQr.downloads > 0 ? `#${topQr.id} (${topQr.downloads})` : "-"}
         icon={<IconTrophy />}
+        loading={loading}
       />
     </section>
   );

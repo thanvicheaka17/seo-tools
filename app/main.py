@@ -22,25 +22,15 @@ from app.routers import (
     subscriptions,
     users,
 )
-from app.services.auth.service import seed_admin_user
-from app.services.billing.stripe import sync_stripe_prices
-from app.services.billing.subscriptions import backfill_subscriptions, seed_plans
-from app.services.ownership import backfill_resource_owners
+from app.services.startup import prepare_data
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if storage_info()["ready"]:
         upgrade_database()
-        db = SessionLocal()
-        try:
-            seed_admin_user(db)
-            seed_plans(db)
-            sync_stripe_prices(db)
-            backfill_subscriptions(db)
-            backfill_resource_owners(db)
-        finally:
-            db.close()
+        with SessionLocal() as db:
+            prepare_data(db)
     yield
 
 

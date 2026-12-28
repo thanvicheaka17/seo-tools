@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router";
 import {
   cancelSubscription,
   createBillingPortalSession,
@@ -10,17 +10,67 @@ import {
   syncSubscription,
 } from "~/lib/api";
 import { useAuth } from "~/lib/auth-context";
+import { PLAN_FEATURES } from "~/lib/plan-features";
+import { TOOLS } from "~/lib/tools";
 import type { PlanResponse } from "~/lib/types";
 import { AppShell } from "~/components/app-shell";
 import { ProtectedRoute } from "~/components/protected-route";
 import { useToast } from "~/components/toast";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { PageHeader } from "~/components/ui/page-header";
+import { PlansSkeleton } from "~/components/ui/skeleton";
 
 function formatPrice(cents: number) {
-  if (cents === 0) return "Free";
-  return `$${(cents / 100).toFixed(0)}`;
+  return `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
+}
+
+function Feature({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <svg
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+        aria-hidden
+      >
+        <path d="M4 10.5l4 4 8-9" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <span>{children}</span>
+    </li>
+  );
+}
+
+/** What a plan adds to the one below it, as a short checklist. */
+function PlanFeatures({ plan, smallerPlan }: { plan: PlanResponse; smallerPlan?: PlanResponse }) {
+  const extra = TOOLS.filter(
+    (tool) => plan.tools.includes(tool.id) && !smallerPlan?.tools.includes(tool.id),
+  );
+  const available = extra.filter((tool) => tool.status === "active");
+  const comingSoon = extra.filter((tool) => tool.status === "coming-soon");
+
+  return (
+    <>
+      <ul className="space-y-3 text-sm text-foreground-muted">
+        {smallerPlan && (
+          <Feature>
+            <span className="font-medium text-foreground">Everything in {smallerPlan.name}</span>
+          </Feature>
+        )}
+        {available
+          .flatMap((tool) => PLAN_FEATURES[tool.id] ?? [tool.name])
+          .map((feature) => (
+            <Feature key={feature}>{feature}</Feature>
+          ))}
+      </ul>
+      {comingSoon.length > 0 && (
+        <p className="mt-4 text-xs text-foreground-subtle">
+          Coming soon: {comingSoon.map((tool) => tool.name).join(", ")}
+        </p>
+      )}
+    </>
+  );
 }
 
 export function PricingPage() {
@@ -124,59 +174,62 @@ export function PricingPage() {
 
   return (
     <AppShell title="Plans" description="Choose a subscription to unlock SEO tools">
-      <PageHeader
-        title="Subscription plans"
-        description="Free includes link shortener. Pro unlocks every tool in the toolkit."
-        loading={loading}
-        onRefresh={() => void loadPlans()}
-      />
+      <header className="mb-10 pt-4 text-center">
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">Choose your plan</h1>
+        <p className="mt-3 text-foreground-muted">Start free. Upgrade when you need more tools.</p>
+      </header>
 
       {loading && !plans.length ? (
-        <div className="py-12 text-center text-sm text-foreground-muted">Loading plans...</div>
+        <PlansSkeleton />
       ) : (
-        <div className="grid gap-6 md:grid-cols-2">
-          {plans.map((plan) => {
+        <div className="mx-auto grid max-w-3xl gap-6 md:grid-cols-2">
+          {plans.map((plan, index) => {
             const isCurrent = currentPlan === plan.slug;
             const isPro = plan.slug === "pro";
 
             return (
               <article
                 key={plan.slug}
-                className={`rounded-lg border p-6 ${
-                  isPro
-                    ? "border-foreground bg-surface-raised"
-                    : "border-border bg-surface-raised"
+                className={`flex flex-col rounded-2xl border bg-surface-raised p-8 ${
+                  isPro ? "border-foreground shadow-lg" : "border-border"
                 }`}
               >
-                <div className="mb-4 flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-semibold text-foreground">{plan.name}</h2>
-                    <p className="mt-1 text-sm text-foreground-muted">{plan.description}</p>
-                  </div>
-                  {isCurrent && <Badge tone="indigo">Current</Badge>}
-                </div>
-
-                <p className="mb-4 text-3xl font-bold text-foreground">
-                  {formatPrice(plan.priceCents)}
-                  {plan.priceCents > 0 && (
-                    <span className="text-base font-normal text-foreground-subtle">/{plan.billingInterval}</span>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-lg font-semibold text-foreground">{plan.name}</h2>
+                  {isCurrent ? (
+                    <Badge>Current plan</Badge>
+                  ) : (
+                    isPro && <Badge tone="indigo">Recommended</Badge>
                   )}
+                </div>
+                <p className="mt-1 text-sm text-foreground-muted">{plan.description}</p>
+
+                <p className="mt-6 flex items-baseline gap-1">
+                  <span className="text-5xl font-bold tracking-tight text-foreground">
+                    {formatPrice(plan.priceCents)}
+                  </span>
+                  <span className="text-sm text-foreground-subtle">/{plan.billingInterval}</span>
                 </p>
 
-                <ul className="mb-6 space-y-2 text-sm text-foreground-muted">
-                  {plan.tools.map((tool) => (
-                    <li key={tool} className="flex items-center gap-2 capitalize">
-                      <span className="text-emerald-600 dark:text-emerald-400">✓</span>
-                      {tool.replace("-", " ")}
-                    </li>
-                  ))}
-                </ul>
-
-                {isCurrent ? (
-                  isPro && user?.role !== "super_admin" ? (
-                    <div className="flex flex-wrap gap-2">
+                <div className="my-6 space-y-2">
+                  {!isCurrent ? (
+                    <Button
+                      className="w-full"
+                      variant={isPro ? "primary" : "secondary"}
+                      disabled={!!busy}
+                      onClick={() => void handleSubscribe(plan.slug)}
+                    >
+                      {busy === plan.slug
+                        ? "Processing..."
+                        : isPro
+                          ? "Upgrade to Pro"
+                          : "Switch to Free"}
+                    </Button>
+                  ) : isPro && user?.role !== "super_admin" ? (
+                    <>
                       {subscription?.stripeManaged && (
                         <Button
+                          className="w-full"
                           variant="secondary"
                           disabled={busy === "portal"}
                           onClick={() => void handleManageBilling()}
@@ -185,37 +238,40 @@ export function PricingPage() {
                         </Button>
                       )}
                       <Button
+                        className="w-full"
                         variant="secondary"
                         disabled={busy === "cancel"}
                         onClick={() => void handleCancel()}
                       >
                         {busy === "cancel" ? "Processing..." : "Cancel subscription"}
                       </Button>
-                    </div>
+                    </>
                   ) : (
-                    <Button variant="secondary" disabled>
-                      Active plan
+                    <Button className="w-full" variant="secondary" disabled>
+                      Your current plan
                     </Button>
-                  )
-                ) : (
-                  <Button
-                    variant={isPro ? "primary" : "secondary"}
-                    disabled={!!busy}
-                    onClick={() => void handleSubscribe(plan.slug)}
-                  >
-                    {busy === plan.slug
-                      ? "Processing..."
-                      : isPro
-                        ? stripeEnabled
-                          ? "Subscribe with Stripe"
-                          : "Upgrade to Pro"
-                        : "Switch to Free"}
-                  </Button>
-                )}
+                  )}
+                  {isCurrent && plan.priceCents > 0 && subscription?.expiresAt && (
+                    <p className="pt-1 text-center text-xs text-foreground-subtle">
+                      Current period ends on{" "}
+                      {new Date(subscription.expiresAt).toLocaleDateString(undefined, {
+                        dateStyle: "long",
+                      })}
+                    </p>
+                  )}
+                </div>
+
+                <PlanFeatures plan={plan} smallerPlan={plans[index - 1]} />
               </article>
             );
           })}
         </div>
+      )}
+
+      {stripeEnabled && (
+        <p className="mt-8 text-center text-sm text-foreground-subtle">
+          Secure payment with Stripe. Cancel anytime.
+        </p>
       )}
     </AppShell>
   );

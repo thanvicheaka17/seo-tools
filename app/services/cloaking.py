@@ -140,36 +140,41 @@ def summarize(confidence: float) -> dict:
     return {"status": "🟢 CLEAN", "risk": "LOW"}
 
 
-def scan_url(
-    url: str,
-    user_agent: str | None = None,
-    referrer: str | None = None,
-    js: str | None = None,
-) -> dict:
-    ua_list = parse_list(user_agent, ["chrome", "googlebot", "mobile"])
-    ref_list = parse_list(referrer, ["direct", "google"])
-    js_list = parse_list(js, ["off", "on"])
+class CloakingService:
+    """Compares live pages. It has no database table, so no repository."""
 
-    profiles = build_profiles(ua_list, ref_list, js_list)
+    def scan(
+        self,
+        url: str,
+        user_agent: str | None = None,
+        referrer: str | None = None,
+        js: str | None = None,
+    ) -> dict:
+        """Fetch the page as different visitors and compare what each one gets."""
+        ua_list = parse_list(user_agent, ["chrome", "googlebot", "mobile"])
+        ref_list = parse_list(referrer, ["direct", "google"])
+        js_list = parse_list(js, ["off", "on"])
 
-    results = {}
-    for profile in profiles:
-        results[profile["name"]] = fetch(url, profile)
+        profiles = build_profiles(ua_list, ref_list, js_list)
 
-    report, confidence = analyze(results)
-    summary = summarize(confidence)
+        results = {}
+        for profile in profiles:
+            results[profile["name"]] = fetch(url, profile)
 
-    return {
-        "url": url,
-        "config": {
-            "user_agent": ua_list,
-            "referrer": ref_list,
-            "js": js_list,
-        },
-        "summary": {
-            "status": summary["status"],
-            "confidence": round(confidence, 2),
-            "risk": summary["risk"],
-        },
-        "results": report,
-    }
+        report, confidence = analyze(results)
+        summary = summarize(confidence)
+
+        return {
+            "url": url,
+            "config": {
+                "user_agent": ua_list,
+                "referrer": ref_list,
+                "js": js_list,
+            },
+            "summary": {
+                "status": summary["status"],
+                "confidence": round(confidence, 2),
+                "risk": summary["risk"],
+            },
+            "results": report,
+        }

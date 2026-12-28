@@ -11,6 +11,7 @@ import { useToast } from "~/components/toast";
 import { Button } from "~/components/ui/button";
 import { PageHeader } from "~/components/ui/page-header";
 import { ToolIcon } from "~/components/ui/icons";
+import { UserTableSkeleton } from "~/components/ui/skeleton";
 
 export function meta({}: Route.MetaArgs) {
   return [
@@ -64,9 +65,7 @@ export default function UsersPage() {
           />
 
           {loading && !users.length ? (
-            <div className="mb-6 py-12 text-center text-sm text-foreground-muted">
-              Loading users...
-            </div>
+            <UserTableSkeleton />
           ) : (
             <UserTable users={users} onChanged={loadData} />
           )}

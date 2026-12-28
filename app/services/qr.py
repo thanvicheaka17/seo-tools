@@ -7,7 +7,10 @@ from PIL import Image
 from sqlalchemy.orm import Session
 
 from app.core.config import UPLOAD_DIR
-from app.models import QRAnalytics, QRCode
+from app.models import QRAnalytics, QRCode, User
+from app.repositories.qr import QRRepository
+from app.services.links import LinkService
+from app.services.roles import owner_filter
 from app.utils.geo import get_client_ip, get_country_label
 
 
@@ -75,23 +78,65 @@ def generate_qr(
 
 def save_logo(filename: str, content: bytes) -> str:
     ensure_upload_dir()
+    filename = Path(filename).name  # sent by the browser: could contain "../"
     path = UPLOAD_DIR / filename
     path.write_bytes(content)
     return stored_path(filename)
 
 
-def get_qr_or_404(db: Session, qr_id: int) -> QRCode:
-    qr = db.query(QRCode).filter(QRCode.id == qr_id).first()
-    if not qr:
-        raise HTTPException(status_code=404, detail="QR not found")
-    return qr
+class QRService:
+    """QR codes. Users manage their own, admins everyone's."""
 
+    def __init__(self, db: Session):
+        self.repository = QRRepository(db)
+        self.link_service = LinkService(db)
 
-def record_qr_event(db: Session, qr: QRCode, request: Request) -> None:
-    db.add(
-        QRAnalytics(
-            qr_id=qr.id,
-            ip=get_client_ip(request),
-            country=get_country_label(request),
+    def list_codes(self, user: User) -> list[QRCode]:
+        return self.repository.list_all(owner_filter(user))
+
+    def get_code(self, qr_id: int, user: User) -> QRCode:
+        return self._found(self.repository.get(qr_id, owner_filter(user)))
+
+    def get_public_code(self, qr_id: int) -> QRCode:
+        """For people scanning the code, who don't log in."""
+        return self._found(self.repository.get(qr_id))
+
+    def _found(self, qr: QRCode | None) -> QRCode:
+        if not qr:
+            raise HTTPException(status_code=404, detail="QR not found")
+        return qr
+
+    def create_code(
+        self,
+        user: User,
+        content: str,
+        request: Request,
+        *,
+        fill_color: str,
+        back_color: str,
+        logo: tuple[str, bytes] | None = None,
+    ) -> QRCode:
+        """`logo` is a filename and the image. Raises ValueError for unknown colors."""
+        logo_path = save_logo(*logo) if logo else None
+        destination = normalize_url(content)
+        image_path = generate_qr(
+            self.link_service.tag_qr_destination(destination, request),
+            fill_color,
+            back_color,
+            logo_path,
         )
-    )
+        return self.repository.save(
+            QRCode(user_id=user.id, content=destination, image_path=image_path)
+        )
+
+    def delete_code(self, qr_id: int, user: User) -> None:
+        self.repository.delete(self.get_code(qr_id, user))
+
+    def record_event(self, qr: QRCode, request: Request, *, download: bool = False) -> None:
+        """Log a scan or a download; only downloads raise the download counter."""
+        self.repository.add_event(
+            qr, get_client_ip(request), get_country_label(request), download=download
+        )
+
+    def list_events(self, qr_id: int, user: User) -> list[QRAnalytics]:
+        return self.repository.list_events(self.get_code(qr_id, user).id)

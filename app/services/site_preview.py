@@ -2,14 +2,14 @@
 
 import mimetypes
 import os
+from pathlib import Path
 
 from fastapi import HTTPException
 from fastapi.responses import FileResponse, Response
-from sqlalchemy.orm import Session
 
 from app.models import User
-from app.services.billing.subscriptions import user_can_access_tool
-from app.services.clone.service import _CONTENT_TYPE_EXTS, _sniff_ext
+from app.services.billing.subscriptions import SubscriptionService
+from app.services.clone.crawler import CONTENT_TYPE_EXTS, sniff_ext
 
 # Cloned pages run third-party JavaScript, so every response is sandboxed (CSP
 # ``sandbox`` without allow-same-origin): the page gets an opaque origin and
@@ -35,7 +35,7 @@ _PREVIEW_HEADERS = {
 # any site script runs.
 _STORAGE_SHIM = b"""<script>(function(){function m(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}["localStorage","sessionStorage"].forEach(function(n){try{window[n].length}catch(e){try{Object.defineProperty(window,n,{value:m(),configurable:true})}catch(_){}}});try{document.cookie}catch(e){var c="";try{Object.defineProperty(document,"cookie",{get:function(){return c},set:function(v){c=v},configurable:true})}catch(_){}}})();</script>"""
 
-_EXT_CONTENT_TYPES = {ext: ct for ct, ext in reversed(list(_CONTENT_TYPE_EXTS.items()))}
+_EXT_CONTENT_TYPES = {ext: ct for ct, ext in reversed(list(CONTENT_TYPE_EXTS.items()))}
 
 
 def _inject_shim(html: bytes) -> bytes:
@@ -49,9 +49,15 @@ def _inject_shim(html: bytes) -> bytes:
 
 
 def serve_site_file(
-    root: str, file_path: str, user: User | None, db: Session, *, tool_id: str
+    root: Path,
+    file_path: str,
+    user: User | None,
+    subscriptions: SubscriptionService,
+    *,
+    tool_id: str,
 ) -> Response:
     """Return one file under ``root``; HTML needs a user with access to ``tool_id``."""
+    root = os.path.realpath(root)
     rel = file_path.replace("\\", "/").lstrip("/")
     if not rel or rel.endswith("/"):
         rel += "index.html"
@@ -70,7 +76,7 @@ def serve_site_file(
             body = fh.read()
         # Older clones saved extension-less assets (images, fonts) as
         # ``.../index.html``; serve them as what they really are.
-        sniffed = _sniff_ext(body)
+        sniffed = sniff_ext(body)
         if sniffed:
             return Response(
                 body,
@@ -80,7 +86,7 @@ def serve_site_file(
         if media_type == "text/html":
             if user is None:
                 raise HTTPException(status_code=401, detail="Log in to open previews")
-            if not user_can_access_tool(db, user, tool_id):
+            if not subscriptions.can_access_tool(user, tool_id):
                 raise HTTPException(
                     status_code=403,
                     detail="Your plan does not include access to this tool. Upgrade to Pro to unlock all tools.",

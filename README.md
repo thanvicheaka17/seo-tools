@@ -360,12 +360,48 @@ app/
   migrations/      Alembic migrations, one file per change in versions/
   models/          SQLAlchemy tables
   schemas/         Request and response models
-  dependencies/    Login, role and plan checks for routes
-  routers/         HTTP endpoints, one module per area
-  services/        Business logic: amp/, auth/, billing/, clone/ and more
+  dependencies/    Login, role and plan checks for routes, and the services they use
+  routers/         HTTP endpoints, one module per API
+  services/        Business rules: LinkService, QRService, CloneService and more
+  repositories/    Database queries: LinkRepository, UserRepository and more
   templates/       HTML pages returned by the API
   utils/           Small shared helpers
 ```
+
+Each API request passes through three layers:
+
+| Layer | Does | Doesn't |
+|-------|------|---------|
+| Router | Reads the request, checks access, returns the response | Contain business rules or queries |
+| Service | Applies the rules, and uses repositories and other services | Query the database itself |
+| Repository | Reads and saves database rows | Make decisions, or handle files |
+
+| API | Service | Repository |
+|-----|---------|------------|
+| Login | `AuthService` | `UserRepository` |
+| Users | `UserService` | `UserRepository` |
+| Plans and payments | `SubscriptionService`, `StripeService` | `SubscriptionRepository`, `PlanRepository` |
+| Link shortener | `LinkService` | `LinkRepository` |
+| QR codes | `QRService` | `QRRepository` |
+| Website clone | `CloneService` | None: files (`CloneStorage`) and memory (`CloneJobStore`) |
+| AMP checker | `AmpService` | None: files (`AmpStorage`) |
+| Cloaking checker | `CloakingService` | None |
+| IP checker | `IPCheckerService` | None |
+
+Classes follow this pattern:
+
+```python
+class CategoryRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+
+class CategoryService:
+    def __init__(self, db: Session):
+        self.repository = CategoryRepository(db)
+```
+
+To add an API, write its service, and a repository if it has a database table, add the service to [dependencies/services.py](app/dependencies/services.py), then write a router and include it in [main.py](app/main.py).
 
 ```text
 frontend/app/      React pages (routes/), components and API client (lib/api.ts)

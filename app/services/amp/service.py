@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-import io
-import os
-import re
 import shutil
 import tempfile
-import uuid
-import zipfile
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
-from app.core.config import AMP_OUTPUT_DIR, CLONED_SITE_DIR
 from app.services.amp.fixer import AMPFixer
+from app.services.amp.storage import AmpStorage, extract_zip
 from app.services.amp.validate import ensure_validator, validate_file
-from app.services.clone.service import resolve_clone_output_dir, site_key
+from app.services.clone.storage import CloneStorage
+from app.utils.site_key import site_key
 
-UPLOAD_SESSIONS_ROOT = AMP_OUTPUT_DIR / "_uploads"
 HTML_EXTENSIONS = frozenset({".html", ".htm"})
 ZIP_EXTENSIONS = frozenset({".zip"})
 
@@ -31,101 +28,6 @@ def is_processable_html(path: Path) -> bool:
     if "index of /" in sample:
         return False
     return "<html" in sample or "<!doctype html" in sample
-
-
-def list_clone_sites() -> list[dict]:
-    """Return cloned sites that have a root index.html available for AMP conversion."""
-    root = CLONED_SITE_DIR
-    if not root.is_dir():
-        return []
-
-    sites: list[dict] = []
-    for child in sorted(root.iterdir()):
-        if not child.is_dir():
-            continue
-        index = child / "index.html"
-        if not index.is_file() or not is_processable_html(index):
-            continue
-        amp_out = AMP_OUTPUT_DIR / child.name / "index.html"
-        sites.append(
-            {
-                "hostname": child.name,
-                "has_index": True,
-                "size_bytes": index.stat().st_size,
-                "amp_fixed": amp_out.is_file(),
-                "amp_size_bytes": amp_out.stat().st_size if amp_out.is_file() else None,
-            }
-        )
-    return sites
-
-
-def _resolve_amp_output_dir(hostname: str) -> Path:
-    key = site_key(hostname)
-    if not key or ".." in key or "/" in key or "\\" in key:
-        raise ValueError("Invalid hostname")
-
-    root = AMP_OUTPUT_DIR.resolve()
-    target = (AMP_OUTPUT_DIR / key).resolve()
-    if not str(target).startswith(str(root) + os.sep) and target != root:
-        raise ValueError("Invalid hostname")
-    return target
-
-
-def fix_site(hostname: str) -> dict:
-    """Convert a cloned site's index.html to AMP and write to AMP_OUTPUT_DIR."""
-    input_dir = Path(resolve_clone_output_dir(hostname))
-    output_dir = _resolve_amp_output_dir(hostname)
-    return fix_site_dir(site_key(hostname) or hostname, input_dir, output_dir)
-
-
-def fix_site_dir(hostname: str, input_dir: Path, output_dir: Path) -> dict:
-    """Convert index.html in input_dir to AMP and write to output_dir."""
-    index_src = input_dir / "index.html"
-    if not index_src.is_file():
-        raise FileNotFoundError(f"No index.html found for {hostname}")
-
-    if not is_processable_html(index_src):
-        raise ValueError(
-            f"{hostname} is not a valid HTML document "
-            "(S3/XML listings and non-HTML files are skipped)."
-        )
-
-    if output_dir.exists():
-        shutil.rmtree(output_dir)
-    output_dir.mkdir(parents=True)
-
-    key = site_key(hostname)
-    canonical_url = f"https://{key}/" if key and "." in key else None
-
-    fixer = AMPFixer()
-    result = fixer.fix(
-        index_src.read_text(encoding="utf-8"),
-        base_dir=index_src.parent,
-        canonical_url=canonical_url,
-    )
-    (output_dir / "index.html").write_text(result.html, encoding="utf-8")
-
-    copied = 0
-    missing = 0
-    for rel_path in sorted(result.assets):
-        if rel_path == "index.html":
-            continue
-        src = input_dir / rel_path
-        if not src.is_file():
-            missing += 1
-            continue
-        dest = output_dir / rel_path
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dest)
-        copied += 1
-
-    return {
-        "hostname": key or hostname,
-        "output_path": str(output_dir),
-        "assets_copied": copied,
-        "assets_missing": missing,
-        "html_size_bytes": len(result.html.encode("utf-8")),
-    }
 
 
 # CSS / stylesheet issues are ignored in reported PASS/FAIL — fixed manually.
@@ -202,117 +104,6 @@ def _normalize_validation(raw: dict) -> dict:
     }
 
 
-def validate_site(hostname: str) -> dict:
-    """Run the official AMP validator on a site's AMP output index.html."""
-    output_dir = _resolve_amp_output_dir(hostname)
-    index_path = output_dir / "index.html"
-    if not index_path.is_file():
-        raise FileNotFoundError(
-            f"No AMP output for {hostname}. Run fix first or process with fix=true."
-        )
-    return validate_site_path(index_path, hostname=site_key(hostname))
-
-
-def validate_site_path(index_path: Path, *, hostname: str | None = None) -> dict:
-    validator = ensure_validator()
-    raw = validate_file(validator, index_path)
-    result = _normalize_validation(raw)
-    if hostname:
-        result["hostname"] = hostname
-    result["file_size_bytes"] = index_path.stat().st_size
-    return result
-
-
-def validate_html(html: str) -> dict:
-    """Validate raw AMP HTML (writes to a temp file for the validator CLI)."""
-    validator = ensure_validator()
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        suffix=".html",
-        encoding="utf-8",
-        delete=False,
-    ) as tmp:
-        tmp.write(html)
-        tmp_path = Path(tmp.name)
-
-    try:
-        raw = validate_file(validator, tmp_path)
-        result = _normalize_validation(raw)
-        result["file_size_bytes"] = len(html.encode("utf-8"))
-        return result
-    finally:
-        tmp_path.unlink(missing_ok=True)
-
-
-def process_sites(hostnames: list[str], *, fix: bool = True, validate: bool = True) -> dict:
-    """Fix and/or validate one or more cloned sites."""
-    if not hostnames:
-        raise ValueError("hostnames must not be empty")
-    if not fix and not validate:
-        raise ValueError("At least one of fix or validate must be true")
-
-    results: list[dict] = []
-    passed = 0
-    failed = 0
-
-    for hostname in hostnames:
-        entry: dict = {"hostname": site_key(hostname)}
-        try:
-            if fix:
-                entry["fix"] = fix_site(hostname)
-            if validate:
-                entry["validation"] = validate_site(hostname)
-                if entry["validation"]["status"] == "PASS":
-                    passed += 1
-                else:
-                    failed += 1
-            elif fix:
-                passed += 1
-        except Exception as exc:
-            entry["error"] = str(exc)
-            failed += 1
-        results.append(entry)
-
-    return {
-        "ok": failed == 0,
-        "total": len(hostnames),
-        "passed": passed,
-        "failed": failed,
-        "results": results,
-    }
-
-
-def build_amp_zip(hostnames: list[str]) -> tuple[bytes, str]:
-    """Zip AMP output folders for download."""
-    if not hostnames:
-        raise ValueError("hostnames must not be empty")
-
-    dirs: list[tuple[str, Path]] = []
-    for hostname in hostnames:
-        path = _resolve_amp_output_dir(hostname)
-        if not (path / "index.html").is_file():
-            raise FileNotFoundError(f"No AMP output for {site_key(hostname)}")
-        dirs.append((site_key(hostname), path))
-
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        for key, path in dirs:
-            for root, _dirs, files in os.walk(path):
-                for name in files:
-                    full = Path(root) / name
-                    rel = full.relative_to(path)
-                    arcname = Path(key) / rel if len(dirs) > 1 else rel
-                    archive.write(full, str(arcname))
-
-    if len(dirs) == 1:
-        safe = re.sub(r"[^\w.\-]", "_", dirs[0][0])
-        filename = f"amp-{safe}.zip"
-    else:
-        filename = "amp-batch.zip"
-
-    return buffer.getvalue(), filename
-
-
 def _upload_file_type(filename: str) -> str:
     suffix = Path(filename).suffix.lower()
     if suffix in HTML_EXTENSIONS:
@@ -337,18 +128,6 @@ def _looks_like_hostname(name: str) -> bool:
     """True for folder names like example.com or example.com:8080."""
     host = (name or "").strip().split(":", 1)[0]
     return "." in host and " " not in host and "/" not in host
-
-
-def _resolve_upload_session(session_id: str) -> Path:
-    if not re.fullmatch(r"[0-9a-f-]{36}", session_id):
-        raise ValueError("Invalid session id")
-    root = UPLOAD_SESSIONS_ROOT.resolve()
-    session = (UPLOAD_SESSIONS_ROOT / session_id).resolve()
-    if not str(session).startswith(str(root) + os.sep):
-        raise ValueError("Invalid session id")
-    if not session.is_dir():
-        raise FileNotFoundError("Upload session not found or expired")
-    return session
 
 
 def discover_sites_in_dir(
@@ -396,49 +175,185 @@ def discover_sites_in_dir(
     return sites
 
 
-def _materialize_upload(content: bytes, filename: str, dest_root: Path) -> str:
-    file_type = _upload_file_type(filename)
-    dest_root.mkdir(parents=True, exist_ok=True)
-
-    if file_type == "html":
-        hostname = _hostname_from_filename(filename)
-        site_dir = dest_root / hostname
-        site_dir.mkdir(parents=True, exist_ok=True)
-        (site_dir / "index.html").write_bytes(content)
-        return file_type
-
-    with zipfile.ZipFile(io.BytesIO(content)) as archive:
-        for member in archive.infolist():
-            if member.is_dir():
-                continue
-            name = member.filename.replace("\\", "/")
-            if name.startswith("__MACOSX/") or "/__MACOSX/" in name:
-                continue
-            if Path(name).name.startswith("."):
-                continue
-            target = dest_root / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(archive.read(member))
-
-    return file_type
-
-
-def inspect_upload(content: bytes, filename: str) -> dict:
+def _unpack_upload(content: bytes, filename: str, folder: Path) -> tuple[str, list]:
+    """Write an uploaded page or ZIP to `folder`. Returns its type and the sites in it."""
     if not filename:
         raise ValueError("Filename is required")
     if not content:
         raise ValueError("File is empty")
 
-    with tempfile.TemporaryDirectory(prefix="amp-inspect-") as tmp:
-        root = Path(tmp) / "input"
-        file_type = _materialize_upload(content, filename, root)
-        sites = discover_sites_in_dir(root, fallback_name=filename)
-        if not sites:
-            raise ValueError(
-                "No valid HTML sites found. Expected example.com/index.html folders "
-                "or a single index.html file."
-            )
+    file_type = _upload_file_type(filename)
+    folder.mkdir(parents=True, exist_ok=True)
+    if file_type == "html":
+        site_dir = folder / _hostname_from_filename(filename)
+        site_dir.mkdir(parents=True, exist_ok=True)
+        (site_dir / "index.html").write_bytes(content)
+    else:
+        extract_zip(content, folder)
 
+    sites = discover_sites_in_dir(folder, fallback_name=filename)
+    if not sites:
+        raise ValueError(
+            "No valid HTML sites found. Expected example.com/index.html folders "
+            "or a single index.html file."
+        )
+    return file_type, sites
+
+
+def fix_site_dir(hostname: str, input_dir: Path, output_dir: Path) -> dict:
+    """Convert index.html in input_dir to AMP and write to output_dir."""
+    index_src = input_dir / "index.html"
+    if not index_src.is_file():
+        raise FileNotFoundError(f"No index.html found for {hostname}")
+
+    if not is_processable_html(index_src):
+        raise ValueError(
+            f"{hostname} is not a valid HTML document "
+            "(S3/XML listings and non-HTML files are skipped)."
+        )
+
+    if output_dir.exists():
+        shutil.rmtree(output_dir)
+    output_dir.mkdir(parents=True)
+
+    key = site_key(hostname)
+    canonical_url = f"https://{key}/" if key and "." in key else None
+
+    fixer = AMPFixer()
+    result = fixer.fix(
+        index_src.read_text(encoding="utf-8"),
+        base_dir=index_src.parent,
+        canonical_url=canonical_url,
+    )
+    (output_dir / "index.html").write_text(result.html, encoding="utf-8")
+
+    copied = 0
+    missing = 0
+    for rel_path in sorted(result.assets):
+        if rel_path == "index.html":
+            continue
+        src = input_dir / rel_path
+        if not src.is_file():
+            missing += 1
+            continue
+        dest = output_dir / rel_path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+        copied += 1
+
+    return {
+        "hostname": key or hostname,
+        "output_path": str(output_dir),
+        "assets_copied": copied,
+        "assets_missing": missing,
+        "html_size_bytes": len(result.html.encode("utf-8")),
+    }
+
+
+def validate_site_path(index_path: Path, *, hostname: str | None = None) -> dict:
+    validator = ensure_validator()
+    raw = validate_file(validator, index_path)
+    result = _normalize_validation(raw)
+    if hostname:
+        result["hostname"] = hostname
+    result["file_size_bytes"] = index_path.stat().st_size
+    return result
+
+
+def _process_each(
+    sites: list[tuple[str, Callable[[], dict] | None, Callable[[], dict] | None]],
+) -> dict:
+    """Run (hostname, fix, validate) for each site. One failing site doesn't stop the others."""
+    results: list[dict] = []
+    failed = 0
+    for hostname, fix, validate in sites:
+        entry: dict = {"hostname": hostname}
+        ok = True
+        try:
+            if fix:
+                entry["fix"] = fix()
+            if validate:
+                entry["validation"] = validate()
+                ok = entry["validation"]["status"] == "PASS"
+        except Exception as exc:
+            entry["error"] = str(exc)
+            ok = False
+        failed += not ok
+        results.append(entry)
+
+    return {
+        "ok": failed == 0,
+        "total": len(results),
+        "passed": len(results) - failed,
+        "failed": failed,
+        "results": results,
+    }
+
+
+def _require_action(fix: bool, validate: bool) -> None:
+    if not fix and not validate:
+        raise ValueError("At least one of fix or validate must be true")
+
+
+class AmpService:
+    def __init__(self):
+        self.storage = AmpStorage()
+        self.clone_storage = CloneStorage()
+
+    def list_sites(self) -> list[dict]:
+        """Cloned sites that have a root index.html available for AMP conversion."""
+        sites: list[dict] = []
+        for folder in self.storage.list_cloned_sites():
+            index = folder / "index.html"
+            if not index.is_file() or not is_processable_html(index):
+                continue
+            amp_index = self.storage.root / folder.name / "index.html"
+            fixed = amp_index.is_file()
+            sites.append(
+                {
+                    "hostname": folder.name,
+                    "has_index": True,
+                    "size_bytes": index.stat().st_size,
+                    "amp_fixed": fixed,
+                    "amp_size_bytes": amp_index.stat().st_size if fixed else None,
+                }
+            )
+        return sites
+
+    def _fix_clone(self, hostname: str) -> dict:
+        input_dir = self.clone_storage.find(hostname)
+        return fix_site_dir(site_key(hostname), input_dir, self.storage.output_dir(hostname))
+
+    def _validate_clone(self, hostname: str) -> dict:
+        index_path = self.storage.output_dir(hostname) / "index.html"
+        if not index_path.is_file():
+            raise FileNotFoundError(
+                f"No AMP output for {hostname}. Run fix first or process with fix=true."
+            )
+        return validate_site_path(index_path, hostname=site_key(hostname))
+
+    def process_sites(
+        self, hostnames: list[str], *, fix: bool = True, validate: bool = True
+    ) -> dict:
+        """Fix and/or validate one or more cloned sites."""
+        if not hostnames:
+            raise ValueError("hostnames must not be empty")
+        _require_action(fix, validate)
+        return _process_each(
+            [
+                (
+                    site_key(hostname),
+                    partial(self._fix_clone, hostname) if fix else None,
+                    partial(self._validate_clone, hostname) if validate else None,
+                )
+                for hostname in hostnames
+            ]
+        )
+
+    def inspect_upload(self, content: bytes, filename: str) -> dict:
+        """List the sites in an upload without keeping it."""
+        with tempfile.TemporaryDirectory(prefix="amp-inspect-") as tmp:
+            file_type, sites = _unpack_upload(content, filename, Path(tmp) / "input")
         return {
             "filename": Path(filename).name,
             "file_type": file_type,
@@ -446,124 +361,52 @@ def inspect_upload(content: bytes, filename: str) -> dict:
             "total_bytes": len(content),
         }
 
-
-def process_upload(
-    content: bytes,
-    filename: str,
-    *,
-    fix: bool = True,
-    validate: bool = True,
-) -> dict:
-    if not filename:
-        raise ValueError("Filename is required")
-    if not content:
-        raise ValueError("File is empty")
-    if not fix and not validate:
-        raise ValueError("At least one of fix or validate must be true")
-
-    session_id = str(uuid.uuid4())
-    session_root = UPLOAD_SESSIONS_ROOT / session_id
-    input_root = session_root / "input"
-    output_root = session_root / "output"
-
-    try:
-        file_type = _materialize_upload(content, filename, input_root)
-        sites = discover_sites_in_dir(input_root, fallback_name=filename)
-        if not sites:
-            raise ValueError(
-                "No valid HTML sites found. Expected example.com/index.html folders "
-                "or a single index.html file."
-            )
-
-        results: list[dict] = []
-        passed = 0
-        failed = 0
-
-        for hostname, input_dir in sites:
-            entry: dict = {"hostname": hostname}
-            output_dir = output_root / hostname
-            try:
-                if fix:
-                    entry["fix"] = fix_site_dir(hostname, input_dir, output_dir)
-                if validate:
-                    validate_path = output_dir / "index.html" if fix else input_dir / "index.html"
-                    if not validate_path.is_file():
-                        raise FileNotFoundError(f"No HTML found for {hostname}")
-                    entry["validation"] = validate_site_path(
-                        validate_path,
-                        hostname=hostname,
+    def process_upload(
+        self, content: bytes, filename: str, *, fix: bool = True, validate: bool = True
+    ) -> dict:
+        """Fix and/or validate the sites in an upload, and keep them for download."""
+        _require_action(fix, validate)
+        session = self.storage.new_session()
+        try:
+            file_type, sites = _unpack_upload(content, filename, session.input_dir)
+            steps = []
+            for hostname, input_dir in sites:
+                output_dir = session.output_dir / hostname
+                index_path = (output_dir if fix else input_dir) / "index.html"
+                steps.append(
+                    (
+                        hostname,
+                        partial(fix_site_dir, hostname, input_dir, output_dir) if fix else None,
+                        partial(validate_site_path, index_path, hostname=hostname)
+                        if validate
+                        else None,
                     )
-                    if entry["validation"]["status"] == "PASS":
-                        passed += 1
-                    else:
-                        failed += 1
-                elif fix:
-                    passed += 1
-            except Exception as exc:
-                entry["error"] = str(exc)
-                failed += 1
-            results.append(entry)
+                )
+            return {
+                "session_id": session.id,
+                **_process_each(steps),
+                "file_type": file_type,
+                "filename": Path(filename).name,
+            }
+        except Exception:
+            self.storage.delete_session(session)
+            raise
 
-        return {
-            "session_id": session_id,
-            "ok": failed == 0,
-            "total": len(sites),
-            "passed": passed,
-            "failed": failed,
-            "results": results,
-            "file_type": file_type,
-            "filename": Path(filename).name,
-        }
-    except Exception:
-        shutil.rmtree(session_root, ignore_errors=True)
-        raise
+    def validate_html(self, html: str) -> dict:
+        """Validate raw AMP HTML. Raises RuntimeError if the validator can't run."""
+        # The validator CLI only reads files.
+        with tempfile.TemporaryDirectory(prefix="amp-validate-") as tmp:
+            path = Path(tmp) / "page.html"
+            path.write_text(html, encoding="utf-8")
+            return validate_site_path(path)
 
+    def build_zip(self, hostnames: list[str]) -> tuple[bytes, str]:
+        return self.storage.build_zip(hostnames)
 
-def resolve_upload_output_dir(session_id: str, hostname: str) -> Path:
-    """Folder holding one site's AMP output from an upload session."""
-    output_root = _resolve_upload_session(session_id) / "output"
-    for child in output_root.iterdir() if output_root.is_dir() else ():
-        if child.name == hostname and (child / "index.html").is_file():
-            return child.resolve()
-    raise FileNotFoundError(f"No AMP output for {hostname}")
+    def build_upload_zip(
+        self, session_id: str, hostnames: list[str] | None = None
+    ) -> tuple[bytes, str]:
+        return self.storage.build_session_zip(session_id, hostnames)
 
-
-def build_upload_zip(session_id: str, hostnames: list[str] | None = None) -> tuple[bytes, str]:
-    session_root = _resolve_upload_session(session_id)
-    output_root = session_root / "output"
-    if not output_root.is_dir():
-        raise FileNotFoundError("No AMP output for this upload session")
-
-    available = [
-        child
-        for child in sorted(output_root.iterdir())
-        if child.is_dir() and (child / "index.html").is_file()
-    ]
-    if not available:
-        raise FileNotFoundError("No AMP output for this upload session")
-
-    if hostnames:
-        wanted = {site_key(name) or name for name in hostnames}
-        dirs = [path for path in available if path.name in wanted]
-        if not dirs:
-            raise FileNotFoundError("No matching AMP output for download")
-    else:
-        dirs = available
-
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in dirs:
-            for root, _subdirs, files in os.walk(path):
-                for name in files:
-                    full = Path(root) / name
-                    rel = full.relative_to(path)
-                    arcname = Path(path.name) / rel if len(dirs) > 1 else rel
-                    archive.write(full, str(arcname))
-
-    if len(dirs) == 1:
-        safe = re.sub(r"[^\w.\-]", "_", dirs[0].name)
-        filename = f"amp-{safe}.zip"
-    else:
-        filename = "amp-batch.zip"
-
-    return buffer.getvalue(), filename
+    def upload_site_dir(self, session_id: str, hostname: str) -> Path:
+        return self.storage.session_site_dir(session_id, hostname)

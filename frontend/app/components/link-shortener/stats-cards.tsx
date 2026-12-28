@@ -1,19 +1,23 @@
 import type { ReactNode } from "react";
 import type { LinkShortenerStatsResponse } from "~/lib/types";
 import { Card, CardHeader } from "../ui/card";
+import { Skeleton } from "../ui/skeleton";
 
 interface StatsCardsProps {
   summary: LinkShortenerStatsResponse | null;
+  loading?: boolean;
 }
 
 function StatRowCard({
   label,
   value,
   icon,
+  loading,
 }: {
   label: string;
   value: string | number;
   icon: ReactNode;
+  loading?: boolean;
 }) {
   return (
     <Card padding="md" className="border-border bg-surface-raised">
@@ -29,9 +33,13 @@ function StatRowCard({
             {label}
           </p>
         </div>
-        <p className="truncate text-2xl font-semibold tabular-nums tracking-tight text-foreground">
-          {value}
-        </p>
+        {loading ? (
+          <Skeleton className="h-8 w-12" />
+        ) : (
+          <p className="truncate text-2xl font-semibold tabular-nums tracking-tight text-foreground">
+            {value}
+          </p>
+        )}
       </div>
     </Card>
   );
@@ -90,7 +98,7 @@ function IconGlobe({ className = "h-[18px] w-[18px]" }: { className?: string }) 
   );
 }
 
-export function StatsCards({ summary }: StatsCardsProps) {
+export function StatsCards({ summary, loading }: StatsCardsProps) {
   const topCountry = summary?.clicks_by_country[0];
 
   return (
@@ -99,21 +107,25 @@ export function StatsCards({ summary }: StatsCardsProps) {
         label="Total Links"
         value={summary?.total_links ?? "-"}
         icon={<IconLink />}
+        loading={loading}
       />
       <StatRowCard
         label="Total Clicks"
         value={summary?.total_clicks ?? "-"}
         icon={<IconCursor />}
+        loading={loading}
       />
       <StatRowCard
         label="Active Links"
         value={summary?.active_links ?? "-"}
         icon={<IconPulse />}
+        loading={loading}
       />
       <StatRowCard
         label="Top Country"
         value={topCountry ? `${topCountry.country_code} (${topCountry.count})` : "-"}
         icon={<IconGlobe />}
+        loading={loading}
       />
     </section>
   );

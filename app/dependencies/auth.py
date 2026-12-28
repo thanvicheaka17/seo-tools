@@ -5,7 +5,7 @@ from app.core.config import ACCESS_TOKEN_COOKIE_NAME
 from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.models import User
-from app.services.auth.service import get_user_by_id
+from app.repositories.users import UserRepository
 
 
 def extract_access_token(request: Request) -> str | None:
@@ -32,7 +32,7 @@ def get_optional_user(
     if user_id is None:
         return None
 
-    return get_user_by_id(db, user_id)
+    return UserRepository(db).get_active(user_id)
 
 
 def get_current_user(
@@ -47,7 +47,7 @@ def get_current_user(
     if user_id is None:
         raise HTTPException(status_code=401, detail="Invalid or expired access token")
 
-    user = get_user_by_id(db, user_id)
+    user = UserRepository(db).get_active(user_id)
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
 

@@ -13,6 +13,7 @@ import { Alert } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { StatCard } from "~/components/ui/card";
 import { PageHeader } from "~/components/ui/page-header";
+import { LinkDetailsSkeleton } from "~/components/ui/skeleton";
 
 const PAGE_SIZE = 25;
 
@@ -85,9 +86,7 @@ function LinkDetails({ code }: { code: string }) {
   }
 
   if (error) return <Alert tone="error">{error}</Alert>;
-  if (!details || !clicks) {
-    return <p className="py-12 text-center text-sm text-foreground-muted">Loading details...</p>;
-  }
+  if (!details || !clicks) return <LinkDetailsSkeleton />;
 
   const { stats } = details;
 

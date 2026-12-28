@@ -1,27 +1,20 @@
 import asyncio
 import json
-import os
 import queue
 import threading
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
-from sqlalchemy.orm import Session
 
-from app.db.session import get_db
 from app.dependencies.auth import get_optional_user
+from app.dependencies.services import get_clone_service, get_subscription_service
 from app.dependencies.subscription import require_tool_access
 from app.models import User
 from app.schemas.clone import CloneBatchRequest, CloneBatchResponse, CloneDownloadRequest
-from app.services.clone import jobs as clone_jobs
-from app.services.clone.service import (
-    _group_seeds_by_host,
-    build_clone_zip,
-    clean_url,
-    resolve_clone_output_dir,
-    run_clone_parallel_by_domain,
-    run_clone_parallel_by_domain_events,
-)
+from app.services.billing.subscriptions import SubscriptionService
+from app.services.clone.jobs import CloneJob
+from app.services.clone.service import CloneService
 from app.services.site_preview import serve_site_file
 
 router = APIRouter(prefix="/clone", tags=["WebsiteClone"])
@@ -35,15 +28,28 @@ def _sse_line(data: dict) -> str:
 _SSE_FLUSH = ":" + (" " * 2048) + "\n\n"
 
 
+def _sse_response(events: AsyncIterator[str]) -> StreamingResponse:
+    return StreamingResponse(
+        events,
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 @router.post("/batch", response_model=CloneBatchResponse)
 async def clone_batch(
     body: CloneBatchRequest,
     _user: User = Depends(require_tool_access("clone")),
+    service: CloneService = Depends(get_clone_service),
 ):
     """Clone websites into static mirrors. Multiple domains run in parallel."""
     try:
         result = await asyncio.to_thread(
-            run_clone_parallel_by_domain,
+            service.clone,
             body.urls,
             body.path_overrides,
             body.max_pages,
@@ -57,6 +63,7 @@ async def clone_batch(
 async def clone_batch_stream(
     body: CloneBatchRequest,
     _user: User = Depends(require_tool_access("clone")),
+    service: CloneService = Depends(get_clone_service),
 ):
     """Stream per-site clone progress as Server-Sent Events."""
 
@@ -68,16 +75,8 @@ async def clone_batch_stream(
 
         def producer() -> None:
             try:
-                for event in run_clone_parallel_by_domain_events(
-                    body.urls,
-                    body.path_overrides,
-                    body.max_pages,
-                ):
+                for event in service.clone_events(body.urls, body.path_overrides, body.max_pages):
                     sync_queue.put(event)
-            except ValueError as exc:
-                sync_queue.put({"type": "error", "detail": str(exc)})
-            except Exception as exc:
-                sync_queue.put({"type": "error", "detail": str(exc)})
             finally:
                 sync_queue.put(None)
 
@@ -90,15 +89,7 @@ async def clone_batch_stream(
             yield _sse_line(event)
             yield _SSE_FLUSH
 
-    return StreamingResponse(
-        generate(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
+    return _sse_response(generate())
 
 
 # --- Background jobs -----------------------------------------------------------
@@ -106,8 +97,8 @@ async def clone_batch_stream(
 # can re-attach after a refresh (GET /clone/jobs/active -> /jobs/{id}/events).
 
 
-def _job_or_404(job_id: str, user: User) -> clone_jobs.CloneJob:
-    job = clone_jobs.get_job(job_id, user.id)
+def _job_or_404(job_id: str, user: User, service: CloneService) -> CloneJob:
+    job = service.get_job(job_id, user.id)
     if job is None:
         raise HTTPException(status_code=404, detail="Clone job not found or expired")
     return job
@@ -117,45 +108,53 @@ def _job_or_404(job_id: str, user: User) -> clone_jobs.CloneJob:
 async def start_clone_job(
     body: CloneBatchRequest,
     user: User = Depends(require_tool_access("clone")),
+    service: CloneService = Depends(get_clone_service),
 ):
     """Start a clone in the background and return its job id immediately."""
-    seeds = list(dict.fromkeys(clean_url(u) for u in body.urls))
-    hostnames = [host for host, _ in _group_seeds_by_host(seeds)]
-    if not hostnames:
-        raise HTTPException(status_code=400, detail="No valid URLs with a hostname")
     try:
-        job = clone_jobs.start_job(
-            user.id, body.urls, body.path_overrides, body.max_pages, hostnames
-        )
+        job = service.start_job(user.id, body.urls, body.path_overrides, body.max_pages)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     return {"ok": True, **job.summary()}
 
 
 @router.get("/jobs/active")
-async def get_active_clone_job(user: User = Depends(require_tool_access("clone"))):
+async def get_active_clone_job(
+    user: User = Depends(require_tool_access("clone")),
+    service: CloneService = Depends(get_clone_service),
+):
     """The user's newest running or recently finished job (null if none)."""
-    job = clone_jobs.latest_job(user.id)
+    job = service.latest_job(user.id)
     return {"job": job.summary() if job else None}
 
 
 @router.delete("/jobs/{job_id}")
-async def dismiss_clone_job(job_id: str, user: User = Depends(require_tool_access("clone"))):
+async def dismiss_clone_job(
+    job_id: str,
+    user: User = Depends(require_tool_access("clone")),
+    service: CloneService = Depends(get_clone_service),
+):
     """Stop showing a job on page load. Does not cancel a running clone."""
-    if not clone_jobs.dismiss_job(job_id, user.id):
+    if not service.dismiss_job(job_id, user.id):
         raise HTTPException(status_code=404, detail="Clone job not found or expired")
     return {"ok": True}
 
 
 @router.get("/jobs/{job_id}/events")
-async def stream_clone_job(job_id: str, user: User = Depends(require_tool_access("clone"))):
+async def stream_clone_job(
+    job_id: str,
+    user: User = Depends(require_tool_access("clone")),
+    service: CloneService = Depends(get_clone_service),
+):
     """SSE: replay of the job so far, then live events until it finishes."""
-    job = _job_or_404(job_id, user)
+    job = _job_or_404(job_id, user, service)
 
     async def generate():
         yield ": connected\n\n"
         yield _SSE_FLUSH
-        events = clone_jobs.iter_job_events(job)
+        events = service.job_events(job)
         done = object()
         try:
             while True:
@@ -175,14 +174,21 @@ async def stream_clone_job(job_id: str, user: User = Depends(require_tool_access
             except ValueError:
                 pass
 
-    return StreamingResponse(
-        generate(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+    return _sse_response(generate())
+
+
+async def _zip_response(service: CloneService, hostnames: list[str]) -> Response:
+    try:
+        payload, filename = await asyncio.to_thread(service.build_zip, hostnames)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return Response(
+        content=payload,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
@@ -190,54 +196,25 @@ async def stream_clone_job(job_id: str, user: User = Depends(require_tool_access
 async def download_clone_site(
     hostname: str = Query(..., min_length=1),
     _user: User = Depends(require_tool_access("clone")),
+    service: CloneService = Depends(get_clone_service),
 ):
     """Download a cloned site folder as a ZIP archive."""
-    try:
-        payload, filename = await asyncio.to_thread(build_clone_zip, [hostname])
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    return Response(
-        content=payload,
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    return await _zip_response(service, [hostname])
 
 
 @router.post("/download")
 async def download_clone_batch(
     body: CloneDownloadRequest,
     _user: User = Depends(require_tool_access("clone")),
+    service: CloneService = Depends(get_clone_service),
 ):
     """Download multiple cloned site folders in one ZIP archive."""
-    try:
-        payload, filename = await asyncio.to_thread(build_clone_zip, body.hostnames)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    return Response(
-        content=payload,
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    return await _zip_response(service, body.hostnames)
 
 
 # --- Preview -----------------------------------------------------------------
 # URL shape: /clone/preview/<hostname>/<path>, e.g. /clone/preview/example.com/index.html
 # nginx publishes it to browsers as /preview/<hostname>/<path>.
-
-
-def _resolve_site_root(hostname: str) -> str:
-    try:
-        return os.path.realpath(resolve_clone_output_dir(hostname))
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/preview/{hostname}", include_in_schema=False)
@@ -251,9 +228,14 @@ async def serve_clone_preview(
     hostname: str,
     file_path: str = "",
     user: User | None = Depends(get_optional_user),
-    db: Session = Depends(get_db),
+    service: CloneService = Depends(get_clone_service),
+    subscriptions: SubscriptionService = Depends(get_subscription_service),
 ):
     """Serve a file from a cloned site folder for in-browser preview."""
-    root = await asyncio.to_thread(_resolve_site_root, hostname)
-
-    return serve_site_file(root, file_path, user, db, tool_id="clone")
+    try:
+        root = await asyncio.to_thread(service.site_dir, hostname)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return serve_site_file(root, file_path, user, subscriptions, tool_id="clone")

@@ -13,6 +13,7 @@ import { AppShell } from "~/components/app-shell";
 import { Button } from "~/components/ui/button";
 import { PageHeader } from "~/components/ui/page-header";
 import { ToolIcon } from "~/components/ui/icons";
+import { CardGridSkeleton } from "~/components/ui/skeleton";
 
 export function meta({}: Route.MetaArgs) {
   return [
@@ -90,11 +91,9 @@ export default function LinkShortenerPage() {
             </Alert>
           )}
 
-          <StatsCards summary={summary} />
+          <StatsCards summary={summary} loading={loading && !summary} />
           {loading && !links.length ? (
-            <div className="mb-6 py-12 text-center text-sm text-foreground-muted">
-              Loading stats...
-            </div>
+            <CardGridSkeleton label="Loading short links" />
           ) : (
             <LinkShortenerTable links={links} onChanged={loadData} />
           )}

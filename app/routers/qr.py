@@ -2,22 +2,12 @@ import os
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
-from sqlalchemy.orm import Session
 
-from app.db.session import get_db
+from app.dependencies.services import get_qr_service
 from app.dependencies.subscription import require_tool_access
-from app.models import QRAnalytics, QRCode, User
+from app.models import QRCode, User
 from app.schemas import QRAnalyticsResponse, QRResponse
-from app.services.link_analytics import tag_qr_destination
-from app.services.ownership import get_qr_for_user, list_qr_codes_for_user
-from app.services.qr import (
-    generate_qr,
-    get_qr_or_404,
-    normalize_url,
-    record_qr_event,
-    resolve_image_path,
-    save_logo,
-)
+from app.services.qr import QRService, normalize_url, resolve_image_path
 from app.utils.request_helpers import prefers_html
 
 router = APIRouter(prefix="/qr", tags=["QRGenerator"])
@@ -38,51 +28,39 @@ async def create_qr(
     fill_color: str = Form("black"),
     back_color: str = Form("white"),
     logo: UploadFile | None = File(None),
-    db: Session = Depends(get_db),
+    service: QRService = Depends(get_qr_service),
     user: User = Depends(require_tool_access("qr")),
 ):
-    logo_path = None
-
-    if logo and logo.filename:
-        logo_path = save_logo(logo.filename, await logo.read())
-
-    destination = normalize_url(content)
-
     try:
-        image_path = generate_qr(
-            tag_qr_destination(db, destination, request),
-            fill_color,
-            back_color,
-            logo_path,
+        return service.create_code(
+            user,
+            content,
+            request,
+            fill_color=fill_color,
+            back_color=back_color,
+            logo=(logo.filename, await logo.read()) if logo and logo.filename else None,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-    qr = QRCode(user_id=user.id, content=destination, image_path=image_path)
-    db.add(qr)
-    db.commit()
-    db.refresh(qr)
-
-    return qr
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("", response_model=list[QRResponse], include_in_schema=False)  # a page in the browser
 @router.get("/all", response_model=list[QRResponse])
 def get_all_qr_codes(
-    db: Session = Depends(get_db),
+    service: QRService = Depends(get_qr_service),
     user: User = Depends(require_tool_access("qr")),
 ):
-    return list_qr_codes_for_user(db, user)
+    return service.list_codes(user)
 
 
 @router.get("/{qr_id}/image")
 def get_qr_image(
     qr_id: int,
-    db: Session = Depends(get_db),
+    service: QRService = Depends(get_qr_service),
     user: User = Depends(require_tool_access("qr")),
 ):
     """Return QR PNG for in-app preview (does not increment download counter)."""
-    qr = get_qr_for_user(db, qr_id, user)
+    qr = service.get_code(qr_id, user)
     return _qr_file_response(qr)
 
 
@@ -90,40 +68,31 @@ def get_qr_image(
 def download_qr(
     qr_id: int,
     request: Request,
-    db: Session = Depends(get_db),
+    service: QRService = Depends(get_qr_service),
     user: User = Depends(require_tool_access("qr")),
 ):
-    qr = get_qr_for_user(db, qr_id, user)
-
-    record_qr_event(db, qr, request)
-    qr.downloads += 1
-    db.commit()
-
+    qr = service.get_code(qr_id, user)
+    service.record_event(qr, request, download=True)
     return _qr_file_response(qr)
 
 
 @router.delete("/{qr_id}")
 def delete_qr(
     qr_id: int,
-    db: Session = Depends(get_db),
+    service: QRService = Depends(get_qr_service),
     user: User = Depends(require_tool_access("qr")),
 ):
-    qr = get_qr_for_user(db, qr_id, user)
-
-    db.delete(qr)
-    db.commit()
-
+    service.delete_code(qr_id, user)
     return {"message": "Deleted successfully"}
 
 
 @router.get("/{qr_id}/analytics", response_model=list[QRAnalyticsResponse])
 def get_qr_analytics(
     qr_id: int,
-    db: Session = Depends(get_db),
+    service: QRService = Depends(get_qr_service),
     user: User = Depends(require_tool_access("qr")),
 ):
-    get_qr_for_user(db, qr_id, user)
-    return db.query(QRAnalytics).filter(QRAnalytics.qr_id == qr_id).all()
+    return service.list_events(qr_id, user)
 
 
 @router.get(
@@ -140,14 +109,14 @@ def redirect_qr(
         False,
         description="Return JSON instead of redirecting (for Swagger/API testing)",
     ),
-    db: Session = Depends(get_db),
+    service: QRService = Depends(get_qr_service),
 ):
     try:
         qr_id = int(code)
     except ValueError:
         raise HTTPException(status_code=404, detail="QR not found")
 
-    qr = get_qr_or_404(db, qr_id)
+    qr = service.get_public_code(qr_id)
 
     destination = normalize_url(qr.content)
 
@@ -155,8 +124,7 @@ def redirect_qr(
     if not preview and not prefers_html(request):
         return {"id": qr.id, "destination": destination}
 
-    record_qr_event(db, qr, request)
-    db.commit()
+    service.record_event(qr, request)
 
     if preview:
         return {

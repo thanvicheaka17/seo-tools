@@ -8,6 +8,7 @@ import { Button } from "../ui/button";
 import { CardHeader } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
 import { Input } from "../ui/input";
+import { Skeleton, SkeletonArea } from "../ui/skeleton";
 
 interface QrListProps {
   qrCodes: QRResponse[];
@@ -178,7 +179,10 @@ function QrCard({
             Scan Analytics
           </p>
           {loadingAnalytics ? (
-            <p className="text-sm text-foreground-muted">Loading analytics...</p>
+            <SkeletonArea label="Loading analytics" className="space-y-2">
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+            </SkeletonArea>
           ) : analytics?.length ? (
             <ul className="space-y-2">
               {analytics.map((event) => (
@@ -234,7 +238,7 @@ function QrImage({ qrId, alt }: { qrId: number; alt: string }) {
   }, [qrId, showToast]);
 
   if (!src) {
-    return <div className="h-32 w-32 animate-pulse rounded bg-surface-muted" />;
+    return <Skeleton className="h-32 w-32" />;
   }
 
   return <img src={src} alt={alt} className="h-32 w-32 object-contain" />;
