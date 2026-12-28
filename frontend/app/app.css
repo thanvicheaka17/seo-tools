@@ -233,38 +233,6 @@ button:hover {
     transform: none;
     transition: none;
   }
-
-  .mobile-drawer-backdrop,
-  .mobile-drawer-panel {
-    animation: none;
-  }
-}
-
-/* Mobile nav sidebar */
-@keyframes mobile-drawer-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes mobile-drawer-slide {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-.mobile-drawer-backdrop {
-  animation: mobile-drawer-fade 0.2s ease-out both;
-}
-
-.mobile-drawer-panel {
-  animation: mobile-drawer-slide 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .landing-showcase-frame {

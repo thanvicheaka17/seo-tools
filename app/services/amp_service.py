@@ -322,7 +322,7 @@ def _upload_file_type(filename: str) -> str:
 
 def _hostname_from_filename(filename: str) -> str:
     stem = Path(filename).stem
-    # Clone downloads use clone-example.com.zip
+    # Clone downloads are example.com.zip (older ones: clone-example.com.zip)
     if stem.lower().startswith("clone-"):
         stem = stem[6:]
     key = site_key(stem)
@@ -519,6 +519,15 @@ def process_upload(
     except Exception:
         shutil.rmtree(session_root, ignore_errors=True)
         raise
+
+
+def resolve_upload_output_dir(session_id: str, hostname: str) -> Path:
+    """Folder holding one site's AMP output from an upload session."""
+    output_root = _resolve_upload_session(session_id) / "output"
+    for child in output_root.iterdir() if output_root.is_dir() else ():
+        if child.name == hostname and (child / "index.html").is_file():
+            return child.resolve()
+    raise FileNotFoundError(f"No AMP output for {hostname}")
 
 
 def build_upload_zip(session_id: str, hostnames: list[str] | None = None) -> tuple[bytes, str]:

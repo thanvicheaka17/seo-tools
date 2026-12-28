@@ -1,22 +1,19 @@
 import asyncio
 import json
-import mimetypes
 import os
 import queue
 import threading
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.dependencies.auth import get_optional_user
 from app.dependencies.subscription import require_tool_access
 from app.services import clone_jobs
-from app.services.subscription_service import user_can_access_tool
+from app.services.site_preview import serve_site_file
 from database import get_db
 from app.services.clone_service import (
-    _CONTENT_TYPE_EXTS,
-    _sniff_ext,
     _group_seeds_by_host,
     build_clone_zip,
     clean_url,
@@ -232,44 +229,6 @@ async def download_clone_batch(
 # --- Preview -----------------------------------------------------------------
 # URL shape: /clone/preview/<hostname>/<path>, e.g. /clone/preview/example.com/index.html
 # nginx publishes it to browsers as /preview/<hostname>/<path>.
-#
-# Cloned pages run third-party JavaScript, so every response is sandboxed (CSP
-# ``sandbox`` without allow-same-origin): the page gets an opaque origin and
-# cannot call this API with the user's session.
-#
-# Side effect: requests made *by* the sandboxed page (CSS, JS, images) carry no
-# SameSite=Lax session cookie. Top-level navigations (opening the tab, clicking
-# a link in the page) still do. So HTML pages require a logged-in user with
-# clone access; static assets (copies of files that were public on the source
-# site) are served without a session.
-
-_PREVIEW_HEADERS = {
-    "Content-Security-Policy": (
-        "sandbox allow-scripts allow-forms allow-popups allow-modals"
-    ),
-    "Cache-Control": "private, max-age=300",
-    "Referrer-Policy": "no-referrer",
-    # Sandboxed pages have a "null" origin; fonts and module scripts need CORS.
-    "Access-Control-Allow-Origin": "*",
-}
-
-# The sandbox makes localStorage, sessionStorage and document.cookie throw
-# SecurityError. Many sites touch them during start-up and a single uncaught
-# throw leaves a JS-rendered page blank, so swap in in-memory stand-ins before
-# any site script runs.
-_STORAGE_SHIM = b"""<script>(function(){function m(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}["localStorage","sessionStorage"].forEach(function(n){try{window[n].length}catch(e){try{Object.defineProperty(window,n,{value:m(),configurable:true})}catch(_){}}});try{document.cookie}catch(e){var c="";try{Object.defineProperty(document,"cookie",{get:function(){return c},set:function(v){c=v},configurable:true})}catch(_){}}})();</script>"""
-
-_EXT_CONTENT_TYPES = {ext: ct for ct, ext in reversed(list(_CONTENT_TYPE_EXTS.items()))}
-
-
-def _inject_shim(html: bytes) -> bytes:
-    lower = html[:4096].lower()
-    idx = lower.find(b"<head")
-    if idx != -1:
-        end = html.find(b">", idx)
-        if end != -1:
-            return html[: end + 1] + _STORAGE_SHIM + html[end + 1 :]
-    return _STORAGE_SHIM + html
 
 
 def _resolve_site_root(hostname: str) -> str:
@@ -297,47 +256,4 @@ async def serve_clone_preview(
     """Serve a file from a cloned site folder for in-browser preview."""
     root = await asyncio.to_thread(_resolve_site_root, hostname)
 
-    rel = file_path.replace("\\", "/").lstrip("/")
-    if not rel or rel.endswith("/"):
-        rel += "index.html"
-
-    target = os.path.realpath(os.path.join(root, rel))
-    if target != root and not target.startswith(root + os.sep):
-        raise HTTPException(status_code=404, detail="Not found")
-    if os.path.isdir(target):
-        target = os.path.join(target, "index.html")
-    if not os.path.isfile(target):
-        raise HTTPException(status_code=404, detail="Not found in clone")
-
-    media_type, _ = mimetypes.guess_type(target)
-    if media_type == "text/html" or media_type is None:
-        with open(target, "rb") as fh:
-            body = fh.read()
-        # Older clones saved extension-less assets (images, fonts) as
-        # ``.../index.html``; serve them as what they really are.
-        sniffed = _sniff_ext(body)
-        if sniffed:
-            return Response(
-                body,
-                media_type=_EXT_CONTENT_TYPES.get(sniffed, "application/octet-stream"),
-                headers=_PREVIEW_HEADERS,
-            )
-        if media_type == "text/html":
-            if user is None:
-                raise HTTPException(status_code=401, detail="Log in to preview clones")
-            if not user_can_access_tool(db, user, "clone"):
-                raise HTTPException(
-                    status_code=403,
-                    detail="Your plan does not include access to this tool. Upgrade to Pro to unlock all tools.",
-                )
-            return Response(
-                _inject_shim(body),
-                media_type="text/html; charset=utf-8",
-                headers=_PREVIEW_HEADERS,
-            )
-
-    return FileResponse(
-        target,
-        media_type=media_type or "application/octet-stream",
-        headers=_PREVIEW_HEADERS,
-    )
+    return serve_site_file(root, file_path, user, db, tool_id="clone")

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { downloadAmpUploadZip } from "~/lib/api";
+import { downloadAmpUploadZip, openAmpPreview } from "~/lib/api";
 import type { AmpSiteProcessResult, AmpValidationResult } from "~/lib/types";
 import { useToast } from "../toast";
 import { Badge } from "../ui/badge";
@@ -168,8 +168,17 @@ function SiteResultCard({
       )}
       </div>
 
-      {canDownload && (
-        <div className="grid w-full border-t border-border/40 p-4 pt-3">
+      {canDownload && sessionId && (
+        <div className="grid w-full grid-cols-2 gap-2 border-t border-border/40 p-4 pt-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="flex w-full justify-center"
+            onClick={() => openAmpPreview(sessionId, site.hostname)}
+          >
+            Preview
+          </Button>
           <Button
             type="button"
             variant="secondary"

@@ -3,7 +3,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import JSONResponse, Response
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.routers import amp, auth, cloaking, clone, health, ip_checker, link_shortener, qr, subscriptions, users
@@ -53,6 +55,14 @@ def create_app() -> FastAPI:
     async def unhandled_error(_request: Request, _exc: Exception) -> JSONResponse:
         # The traceback is still logged; the default body would be plain text.
         return JSONResponse({"detail": "Internal server error"}, status_code=500)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> Response:
+        response = await http_exception_handler(request, exc)
+        if exc.status_code == 404 and "text/html" in request.headers.get("accept", ""):
+            # nginx swaps the JSON for the frontend's "Page not found" screen.
+            response.headers["X-Accel-Redirect"] = "@not_found"
+        return response
 
     app.include_router(health.router)
     app.include_router(auth.router)

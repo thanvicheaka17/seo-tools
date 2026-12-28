@@ -3,6 +3,9 @@ import asyncio
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 
+from sqlalchemy.orm import Session
+
+from app.dependencies.auth import get_optional_user
 from app.dependencies.subscription import require_tool_access
 from app.services.amp_service import (
     build_amp_zip,
@@ -11,8 +14,11 @@ from app.services.amp_service import (
     list_clone_sites,
     process_sites,
     process_upload,
+    resolve_upload_output_dir,
     validate_html,
 )
+from app.services.site_preview import serve_site_file
+from database import get_db
 from models import User
 from schemas.amp import (
     AmpDownloadRequest,
@@ -177,3 +183,20 @@ async def download_upload_batch(
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# nginx publishes this to browsers as /preview/amp/<session>/<hostname>/<path>.
+@router.get("/preview/{session_id}/{hostname}/{file_path:path}", include_in_schema=False)
+async def serve_amp_preview(
+    session_id: str,
+    hostname: str,
+    file_path: str = "",
+    user: User | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    """Serve a file of a converted AMP site for in-browser preview."""
+    try:
+        root = await asyncio.to_thread(resolve_upload_output_dir, session_id, hostname)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return serve_site_file(str(root), file_path, user, db, tool_id="amp")

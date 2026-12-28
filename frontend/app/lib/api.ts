@@ -479,7 +479,7 @@ function saveBlobAsFile(blob: Blob, filename: string) {
 
 function cloneZipFilename(hostnames: string[]) {
   if (hostnames.length === 1) {
-    return `clone-${hostnames[0].replace(/[^\w.-]/g, "_")}.zip`;
+    return `${hostnames[0].replace(/[^\w.-]/g, "_")}.zip`;
   }
   return "clone-batch.zip";
 }
@@ -623,6 +623,17 @@ export async function downloadAmpUploadZip(
       ? `amp-${hostnames[0].replace(/[^\w.-]/g, "_")}.zip`
       : "amp-batch.zip";
   saveBlobAsFile(blob, filename);
+}
+
+/** Open the converted AMP page of an upload in a new tab. */
+export function openAmpPreview(sessionId: string, hostname: string) {
+  const base = getApiBase();
+  const root = base ? `${base}/amp/preview` : "/preview/amp";
+  window.open(
+    `${root}/${encodeURIComponent(sessionId)}/${encodeURIComponent(hostname)}/index.html`,
+    "_blank",
+    "noopener",
+  );
 }
 
 // IP checker

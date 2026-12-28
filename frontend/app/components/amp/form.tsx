@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { inspectAmpUpload, uploadAmpFile, validateAmpHtml } from "~/lib/api";
+import { readDroppedFile } from "~/lib/dropped-files";
 import type { AmpInspectUploadResponse } from "~/lib/types";
 import { useToast } from "../toast";
 import { Button } from "../ui/button";
@@ -70,12 +71,40 @@ export function AmpForm({ onComplete }: AmpFormProps) {
     [clearFile, showToast],
   );
 
-  function handleDrop(e: DragEvent) {
-    e.preventDefault();
-    setDragOver(false);
-    const dropped = e.dataTransfer.files[0];
-    if (dropped) void loadFile(dropped);
-  }
+  // Accept drops anywhere on the page: a near miss would otherwise make the
+  // browser open the file instead of uploading it.
+  useEffect(() => {
+    if (mode !== "upload" || submitting) return;
+
+    function onDragOver(e: DragEvent) {
+      e.preventDefault();
+      setDragOver(true);
+    }
+    function onDragLeave(e: DragEvent) {
+      if (!e.relatedTarget) setDragOver(false); // left the window
+    }
+    async function onDrop(e: DragEvent) {
+      e.preventDefault();
+      setDragOver(false);
+      if (!e.dataTransfer) return;
+      try {
+        const dropped = await readDroppedFile(e.dataTransfer);
+        if (dropped) await loadFile(dropped);
+        else showToast("No file received. Drag it from your file manager, or use browse.", "warning");
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Could not read the dropped file", "error");
+      }
+    }
+
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, [mode, submitting, loadFile, showToast]);
 
   async function handleUploadSubmit(e: FormEvent) {
     e.preventDefault();
@@ -145,12 +174,6 @@ export function AmpForm({ onComplete }: AmpFormProps) {
       {mode === "upload" ? (
         <form className="space-y-6" onSubmit={handleUploadSubmit}>
           <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={handleDrop}
             className={`relative rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors ${
               dragOver
                 ? "border-foreground bg-surface-overlay"
@@ -173,7 +196,7 @@ export function AmpForm({ onComplete }: AmpFormProps) {
             </div>
 
             <p className="text-sm font-medium text-foreground">
-              Drop your file here, or{" "}
+              Drop your file or folder here, or{" "}
               <button
                 type="button"
                 className="text-foreground underline-offset-2 hover:underline"
@@ -183,8 +206,8 @@ export function AmpForm({ onComplete }: AmpFormProps) {
               </button>
             </p>
             <p className="mt-2 text-xs text-foreground-muted">
-              Accepts <span className="font-mono">.html</span> or{" "}
-              <span className="font-mono">.zip</span> with folders like{" "}
+              Accepts <span className="font-mono">.html</span>,{" "}
+              <span className="font-mono">.zip</span>, or a site folder like{" "}
               <span className="font-mono">example.com/index.html</span>
             </p>
           </div>

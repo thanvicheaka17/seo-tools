@@ -1,5 +1,6 @@
 import os
 import queue as stdlib_queue
+import re
 import asyncio
 import logging
 import threading
@@ -15,7 +16,7 @@ from concurrent.futures import (
 )
 
 import requests
-from urllib.parse import urljoin, urlparse, urldefrag
+from urllib.parse import unquote, urljoin, urlparse, urldefrag
 from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 from tqdm import tqdm
 
@@ -68,6 +69,7 @@ class _CrawlContext:
         "http_session",
         "on_progress",
         "pages_finished",
+        "first_page_path",
         "in_page",
         "current_page_assets_total",
         "current_page_assets_done",
@@ -105,6 +107,7 @@ class _CrawlContext:
         self.http_session = http_session
         self.on_progress = on_progress
         self.pages_finished = 0
+        self.first_page_path = ""
         self.in_page = False
         self.current_page_assets_total = 0
         self.current_page_assets_done = 0
@@ -304,7 +307,7 @@ async def _async_browser_crawl(ctx: _CrawlContext) -> None:
                             os.path.dirname(get_local_path(page_url, ctx)),
                         )
 
-                save_file(get_local_path(page_url, ctx), soup.prettify("utf-8"))
+                _save_page(page_url, soup, ctx)
                 ctx.pages_finished += 1
                 ctx.in_page = False
                 ctx.current_page_assets_total = 0
@@ -416,7 +419,7 @@ def _run_flaresolverr_crawl(ctx: _CrawlContext) -> None:
                         os.path.dirname(get_local_path(page_url, ctx)),
                     )
 
-            save_file(get_local_path(page_url, ctx), soup.prettify("utf-8"))
+            _save_page(page_url, soup, ctx)
             ctx.pages_finished += 1
             ctx.in_page = False
             ctx.current_page_assets_total = 0
@@ -448,6 +451,7 @@ def _reset_for_browser_retry(ctx: _CrawlContext) -> None:
     ctx.blocked_reason = None
     ctx.cf_browser_attempted = False
     ctx.pages_finished = 0
+    ctx.first_page_path = ""
     ctx.visited_pages.clear()
     ctx.downloaded_files.clear()
     ctx.queue.clear()
@@ -544,6 +548,47 @@ def save_file(path, content):
         content = content.encode("utf-8")
     with open(path, "wb") as f:
         f.write(content)
+
+
+def _save_page(page_url: str, soup: BeautifulSoup, ctx: _CrawlContext) -> None:
+    path = get_local_path(page_url, ctx)
+    save_file(path, soup.prettify("utf-8"))
+    if not ctx.first_page_path:
+        ctx.first_page_path = path
+
+
+def _ensure_root_index(ctx: _CrawlContext) -> None:
+    """Give the mirror a root ``index.html`` when the homepage was not cloned.
+
+    Cloning only ``/about-us`` saves ``about-us/index.html``. The preview, web
+    hosts and the AMP tool all open the root ``index.html``, so save the first
+    cloned page there as well, with its relative links adjusted.
+    """
+    source = ctx.first_page_path
+    root = os.path.join(output_folder, ctx.base_domain)
+    target = os.path.join(root, "index.html")
+    if not source or not os.path.isfile(source) or os.path.exists(target):
+        return
+
+    with open(source, "rb") as f:
+        soup = _make_soup(f.read().decode("utf-8", errors="replace"))
+    source_dir = os.path.dirname(source)
+    for el in soup.find_all(True):
+        for attr, value in list(el.attrs.items()):
+            if not isinstance(value, str) or not value or value[0] in "/#?":
+                continue
+            path, suffix = re.match(r"([^?#]*)(.*)", value, re.S).groups()
+            if not path or re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", path):
+                continue
+            local = os.path.normpath(os.path.join(source_dir, path))
+            is_link = el.name == "a" and attr == "href"
+            try:
+                if is_link or os.path.isfile(local) or os.path.isfile(unquote(local)):
+                    rel = os.path.relpath(local, root).replace(os.sep, "/")
+                    el[attr] = rel + suffix
+            except (OSError, ValueError):
+                continue  # not a path, e.g. a long text attribute
+    save_file(target, soup.prettify("utf-8"))
 
 
 def _is_challenge_html(html: str | bytes | None) -> bool:
@@ -1344,7 +1389,7 @@ def crawl(url: str, ctx: _CrawlContext) -> None:
                 os.path.dirname(get_local_path(page_url, ctx)),
             )
 
-    save_file(get_local_path(page_url, ctx), soup.prettify("utf-8"))
+    _save_page(page_url, soup, ctx)
 
     ctx.pages_finished += 1
     ctx.in_page = False
@@ -1600,6 +1645,8 @@ def _run_clone_same_host(
         if ctx.progress:
             ctx.progress.close()
             ctx.progress = None
+
+        _ensure_root_index(ctx)
 
         # Seed/CF redirects may re-home mid-crawl — always use the live host.
         base_domain = ctx.base_domain
@@ -2367,7 +2414,7 @@ def build_clone_zip(hostnames: list[str]) -> tuple[bytes, str]:
 
     if len(dirs) == 1:
         safe = re.sub(r"[^\w.\-]", "_", dirs[0][0])
-        filename = f"clone-{safe}.zip"
+        filename = f"{safe}.zip"
     else:
         filename = "clone-batch.zip"
 

@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { useAuth } from "~/lib/auth-context";
 import { TOOL_CATEGORIES, TOOLS } from "~/lib/tools";
 import type { ToolDefinition } from "~/lib/types";
+import { usePresence } from "~/lib/use-presence";
 import { ThemeToggle } from "./theme-toggle";
 import { Dropdown, DropdownPanel } from "./ui/dropdown";
 import { ToolIcon } from "./ui/icons";
@@ -17,32 +18,39 @@ interface AppShellProps {
 
 type OpenMenu = string | "user" | "mobile" | null;
 
+/** Page content area. The header comes from routes/app-layout.tsx. */
 export function AppShell({ children, fullBleed = false }: AppShellProps) {
+  return (
+    <main
+      className={
+        fullBleed
+          ? "w-full pt-14"
+          : "mx-auto max-w-8xl px-4 pb-8 pt-[5.5rem] sm:px-6 lg:px-8"
+      }
+    >
+      {children}
+    </main>
+  );
+}
+
+export function AppHeader() {
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const { user, logout, subscription, canAccessTool } = useAuth();
+  const { user, loading, logout, subscription, canAccessTool } = useAuth();
   const location = useLocation();
 
   useEffect(() => {
     setOpenMenu(null);
   }, [location.pathname]);
 
+  const mobileOpen = openMenu === "mobile";
+  const mobilePresent = usePresence(mobileOpen, 300);
+
   useEffect(() => {
-    if (openMenu !== "mobile") return;
+    if (!mobileOpen) return;
 
-    const scrollY = window.scrollY;
-    const { body, documentElement } = document;
-    const previous = {
-      bodyOverflow: body.style.overflow,
-      bodyPosition: body.style.position,
-      bodyTop: body.style.top,
-      bodyWidth: body.style.width,
-      htmlOverflow: documentElement.style.overflow,
-    };
-
-    body.style.overflow = "hidden";
-    body.style.position = "fixed";
-    body.style.top = `-${scrollY}px`;
-    body.style.width = "100%";
+    // Lock page scroll in place; the page keeps its scroll position.
+    const { documentElement } = document;
+    const previousOverflow = documentElement.style.overflow;
     documentElement.style.overflow = "hidden";
 
     function handleEscape(event: KeyboardEvent) {
@@ -58,16 +66,11 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
     document.addEventListener("touchmove", preventTouch, { passive: false });
 
     return () => {
-      body.style.overflow = previous.bodyOverflow;
-      body.style.position = previous.bodyPosition;
-      body.style.top = previous.bodyTop;
-      body.style.width = previous.bodyWidth;
-      documentElement.style.overflow = previous.htmlOverflow;
+      documentElement.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleEscape);
       document.removeEventListener("touchmove", preventTouch);
-      window.scrollTo(0, scrollY);
     };
-  }, [openMenu]);
+  }, [mobileOpen]);
 
   const navTools = useMemo(
     () => TOOLS.filter((tool) => !tool.adminOnly || user?.role === "super_admin"),
@@ -91,10 +94,15 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
     setOpenMenu(null);
   }
 
+  /** A menu may only close itself: its delayed close must not hit the next one. */
+  function setMenuOpen(menu: string, open: boolean) {
+    setOpenMenu((current) => (open ? menu : current === menu ? null : current));
+  }
+
   const userInitial = user?.email?.charAt(0).toUpperCase() ?? "?";
 
   return (
-    <div className="relative min-h-dvh bg-surface font-sans text-foreground antialiased">
+    <>
       <header className="fixed inset-x-0 top-0 z-50 border-b border-border bg-surface-raised/95 backdrop-blur-md dark:bg-surface/95">
         <div className="mx-auto flex h-14 max-w-8xl items-center gap-2 px-4 sm:px-6 lg:px-8">
           <Link to="/" className="mr-1 flex shrink-0 items-center gap-2.5 sm:mr-3">
@@ -117,12 +125,13 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
                 <Dropdown
                   key={category}
                   open={isOpen}
-                  onOpenChange={(open) => setOpenMenu(open ? category : null)}
+                  onOpenChange={(open) => setMenuOpen(category, open)}
                   openOnHover
                   trigger={
                     <button
                       type="button"
-                      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition ${
+                      aria-expanded={isOpen}
+                      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition duration-200 ${
                         isOpen || hasActive
                           ? "bg-surface-overlay text-foreground"
                           : "text-foreground-muted hover:bg-surface-overlay hover:text-foreground"
@@ -131,7 +140,7 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
                       <span className="max-w-[9.5rem] truncate">{label}</span>
                       <ToolIcon
                         name="chevron"
-                        className={`h-3.5 w-3.5 shrink-0 transition ${isOpen ? "rotate-180" : ""}`}
+                        className={`h-3.5 w-3.5 shrink-0 transition duration-200 ${isOpen ? "rotate-180" : ""}`}
                       />
                     </button>
                   }
@@ -169,7 +178,12 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
 
             <ThemeToggle />
 
-            {!user ? (
+            {loading ? (
+              <span
+                aria-hidden
+                className="mx-1.5 hidden h-7 w-7 animate-pulse rounded-full bg-surface-overlay sm:block"
+              />
+            ) : !user ? (
               <div className="hidden items-center gap-1.5 sm:flex">
                 <Link
                   to="/login"
@@ -188,11 +202,12 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
               <div className="hidden sm:block">
                 <Dropdown
                   open={openMenu === "user"}
-                  onOpenChange={(open) => setOpenMenu(open ? "user" : null)}
+                  onOpenChange={(open) => setMenuOpen("user", open)}
                   align="right"
                   trigger={
                     <button
                       type="button"
+                      aria-expanded={openMenu === "user"}
                       className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm transition hover:bg-surface-overlay"
                     >
                       <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-xs font-semibold text-brand-contrast">
@@ -203,7 +218,7 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
                       </span>
                       <ToolIcon
                         name="chevron"
-                        className={`h-3.5 w-3.5 text-foreground-subtle transition ${openMenu === "user" ? "rotate-180" : ""}`}
+                        className={`h-3.5 w-3.5 text-foreground-subtle transition duration-200 ${openMenu === "user" ? "rotate-180" : ""}`}
                       />
                     </button>
                   }
@@ -262,15 +277,26 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
       </header>
 
       {/* Mobile sidebar drawer (from the right) */}
-      {openMenu === "mobile" && (
-        <div className="fixed inset-0 z-[80] lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+      {mobilePresent && (
+        <div
+          className={`fixed inset-0 z-[80] lg:hidden ${mobileOpen ? "" : "pointer-events-none"}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation"
+        >
           <button
             type="button"
             aria-label="Close menu"
-            className="mobile-drawer-backdrop absolute inset-0 bg-black/40 backdrop-blur-md"
+            className={`absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity duration-300 ease-out motion-reduce:transition-none starting:opacity-0 ${
+              mobileOpen ? "opacity-100" : "opacity-0"
+            }`}
             onClick={closeMenus}
           />
-          <aside className="mobile-drawer-panel absolute inset-y-0 right-0 flex w-[min(100vw-3rem,20rem)] flex-col border-l border-border bg-surface-raised/95 shadow-2xl backdrop-blur-sm">
+          <aside
+            className={`absolute inset-y-0 right-0 flex w-[min(100vw-3rem,20rem)] flex-col border-l border-border bg-surface-raised shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none starting:translate-x-full ${
+              mobileOpen ? "translate-x-0" : "translate-x-full"
+            }`}
+          >
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
               <Link to="/" onClick={closeMenus} className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 items-center justify-center rounded-md bg-brand">
@@ -364,16 +390,7 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
         </div>
       )}
 
-      <main
-        className={
-          fullBleed
-            ? "w-full pt-14"
-            : "mx-auto max-w-8xl px-4 pb-8 pt-[5.5rem] sm:px-6 lg:px-8"
-        }
-      >
-        {children}
-      </main>
-    </div>
+    </>
   );
 }
 
@@ -431,6 +448,7 @@ function ToolMenuItem({
     <li>
       <NavLink
         to={tool.path}
+        prefetch="intent"
         onClick={onNavigate}
         className={({ isActive }) =>
           `${baseClass} ${

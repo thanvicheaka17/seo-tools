@@ -6,6 +6,9 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { usePresence } from "~/lib/use-presence";
+
+const EXIT_MS = 150;
 
 interface DropdownProps {
   open: boolean;
@@ -32,7 +35,7 @@ export function Dropdown({
   const panelRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
-  const [mounted, setMounted] = useState(false);
+  const present = usePresence(open, EXIT_MS);
 
   function clearCloseTimer() {
     if (closeTimer.current) {
@@ -66,15 +69,11 @@ export function Dropdown({
   }
 
   useEffect(() => {
-    setMounted(true);
     return () => clearCloseTimer();
   }, []);
 
   useLayoutEffect(() => {
-    if (!open) {
-      setCoords(null);
-      return;
-    }
+    if (!open) return; // keep the position while it animates out
     updatePosition();
     const frame = requestAnimationFrame(() => updatePosition());
     function onReposition() {
@@ -111,11 +110,11 @@ export function Dropdown({
   }, [open, onOpenChange]);
 
   const panel =
-    open && mounted
+    present && typeof document !== "undefined"
       ? createPortal(
           <div
             ref={panelRef}
-            className="fixed z-[300]"
+            className={`fixed z-[300] ${open ? "" : "pointer-events-none"}`}
             style={{
               top: coords?.top ?? 0,
               left: coords?.left ?? 0,
@@ -124,7 +123,13 @@ export function Dropdown({
             onMouseEnter={openOnHover ? openNow : undefined}
             onMouseLeave={openOnHover ? scheduleClose : undefined}
           >
-            {children}
+            <div
+              className={`origin-top transition duration-150 ease-out motion-reduce:transition-none starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0 ${
+                open ? "opacity-100" : "-translate-y-1 scale-[0.98] opacity-0"
+              }`}
+            >
+              {children}
+            </div>
           </div>,
           document.body,
         )
