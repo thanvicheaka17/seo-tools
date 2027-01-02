@@ -9,7 +9,7 @@ import { useAuth } from "~/lib/auth-context";
 import { TOOL_CATEGORIES, TOOLS } from "~/lib/tools";
 import type { ToolDefinition } from "~/lib/types";
 
-export function meta({}: Route.MetaArgs) {
+export function meta({ }: Route.MetaArgs) {
   return [
     { title: "SEO Toolkit — Practical SEO tools in one workspace" },
     {

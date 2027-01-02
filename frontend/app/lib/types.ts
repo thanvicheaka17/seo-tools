@@ -400,7 +400,6 @@ export interface CloneFormValues {
   urls: string[];
 }
 
-export type CloneView = "form" | "running";
 
 export interface SiteUrlGroup {
   hostname: string;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Route } from "./+types/clone";
 import { deriveClonePercent } from "~/lib/clone-progress";
@@ -13,7 +13,6 @@ import type {
   CloneJobSummary,
   CloneSiteProgress,
   CloneStreamEvent,
-  CloneView,
 } from "~/lib/types";
 import { groupUrlsBySite, normalizeSiteKey, siteKeysMatch } from "~/lib/site-key";
 import { ProtectedRoute } from "~/components/protected-route";
@@ -240,107 +239,113 @@ function errorStatus(err: unknown): number | undefined {
     : undefined;
 }
 
-export default function ClonePage() {
+// Jobs listed on the page, so a refresh re-attaches to all of them (the API only
+// reports the newest one).
+const JOBS_STORAGE_KEY = "clone-jobs";
+
+function loadStoredJobs(): CloneJobSummary[] {
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(JOBS_STORAGE_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredJobs(jobs: CloneJobSummary[]) {
+  try {
+    sessionStorage.setItem(JOBS_STORAGE_KEY, JSON.stringify(jobs));
+  } catch {
+    // Storage is blocked: a refresh only restores the newest job.
+  }
+}
+
+/**
+ * All jobs as one list of sites, newest job first. A site cloned again only shows
+ * its newest run.
+ */
+function mergeSites(
+  jobs: CloneJobSummary[],
+  progress: Record<string, CloneSiteProgress[]>,
+): CloneSiteProgress[] {
+  const merged: CloneSiteProgress[] = [];
+  for (const job of jobs) {
+    for (const site of progress[job.jobId] ?? initialSites(job.hostnames)) {
+      if (findSiteIndex(merged, site.hostname) === -1) merged.push(site);
+    }
+  }
+  return merged;
+}
+
+/** Start of the newest run of overlapping jobs, so idle time between clones isn't counted. */
+function overlappingStart(jobs: CloneJobSummary[]): number | null {
+  let start: number | null = null;
+  for (const job of [...jobs].sort((a, b) => b.createdAt - a.createdAt)) {
+    if (start === null || !job.done || (job.finishedAt ?? 0) >= start) start = job.createdAt;
+  }
+  return start;
+}
+
+interface CloneJobFollowerProps {
+  job: CloneJobSummary;
+  onProgress: (jobId: string, sites: CloneSiteProgress[]) => void;
+  onFinished: (jobId: string, finishedAt: number) => void;
+  onRemove: (jobId: string) => void;
+}
+
+/** Follows one job's event stream; renders nothing. Needs a ``jobId`` key: it never switches jobs. */
+function CloneJobFollower({ job, onProgress, onFinished, onRemove }: CloneJobFollowerProps) {
   const { showToast } = useToast();
-  const [view, setView] = useState<CloneView>("form");
-  const [restoring, setRestoring] = useState(true);
-  const [sites, setSites] = useState<CloneSiteProgress[]>([]);
-  const [batchDone, setBatchDone] = useState(false);
-  const [batchStartedAt, setBatchStartedAt] = useState<number | null>(null);
-  const [batchCompletedAt, setBatchCompletedAt] = useState<number | null>(null);
-  const sitesRef = useRef<CloneSiteProgress[]>([]);
-  const jobIdRef = useRef<string | null>(null);
+  const sitesRef = useRef<CloneSiteProgress[]>(initialSites(job.hostnames));
   const lastEventAtRef = useRef<number | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const isCloning = view === "running" && !batchDone;
+
+  function flushSites(urgent = false) {
+    const publish = () => onProgress(job.jobId, [...sitesRef.current]);
+    if (urgent) flushSync(publish);
+    else publish();
+  }
 
   // When returning to this tab, paint any progress that arrived while hidden.
   useEffect(() => {
-    if (!isCloning) return;
+    if (job.done) return;
 
     const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        flushSites(true);
-      }
+      if (document.visibilityState === "visible") flushSites(true);
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [isCloning]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job.done]);
 
-  // Leaving the page only detaches the viewer; the clone keeps running on the server.
-  useEffect(() => () => abortRef.current?.abort(), []);
-
-  function flushSites(urgent = false) {
-    if (urgent) {
-      flushSync(() => setSites([...sitesRef.current]));
-      return;
-    }
-    setSites([...sitesRef.current]);
-  }
-
-  function handleReset() {
-    abortRef.current?.abort();
-    const jobId = jobIdRef.current;
-    jobIdRef.current = null;
-    if (jobId) void dismissCloneJob(jobId).catch(() => undefined);
-    setView("form");
-    setSites([]);
-    setBatchDone(false);
-    setBatchStartedAt(null);
-    setBatchCompletedAt(null);
-    sitesRef.current = [];
-  }
-
-  const handleStreamEvent = useCallback((event: CloneStreamEvent) => {
+  function handleStreamEvent(event: CloneStreamEvent) {
     sitesRef.current = applyStreamEvent(sitesRef.current, event);
     if (event.ts) lastEventAtRef.current = event.ts;
 
-    const isTerminal =
-      event.type === "site_complete" || event.type === "batch_complete";
-    const tabHidden =
-      typeof document !== "undefined" && document.visibilityState === "hidden";
-
+    const terminal = event.type === "site_complete" || event.type === "batch_complete";
     // While the tab is hidden, keep updating the ref but skip expensive paints.
-    if (tabHidden && !isTerminal) {
-      return;
-    }
+    if (document.visibilityState === "hidden" && !terminal) return;
 
-    const urgent =
+    flushSites(
       event.type === "site_complete" ||
-      event.type === "site_progress" ||
-      event.type === "site_start";
-    flushSites(urgent);
-  }, []);
+        event.type === "site_progress" ||
+        event.type === "site_start",
+    );
+  }
 
   function finishBatch(message?: string) {
     flushSites(true);
-    setBatchCompletedAt(lastEventAtRef.current ?? Date.now());
-    setBatchDone(true);
+    onFinished(job.jobId, lastEventAtRef.current ?? Date.now());
     if (message) showToast(message);
   }
 
-  /** Show a job and follow its event stream, reconnecting if the connection drops. */
-  async function attachToJob(job: CloneJobSummary) {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    jobIdRef.current = job.jobId;
-    lastEventAtRef.current = null;
-
-    const initial = initialSites(job.hostnames);
-    sitesRef.current = initial;
-    setSites(initial);
-    setBatchDone(false);
-    setBatchStartedAt(job.createdAt);
-    setBatchCompletedAt(null);
-    setView("running");
-
+  /** Follow the stream, reconnecting if the connection drops. */
+  async function follow(signal: AbortSignal) {
     for (let attempt = 0; ; attempt++) {
       // Each connection replays the whole job, so start from a clean slate.
-      sitesRef.current = initial;
+      sitesRef.current = initialSites(job.hostnames);
       try {
-        await streamCloneJob(job.jobId, handleStreamEvent, controller.signal);
-        if (controller.signal.aborted) return;
+        await streamCloneJob(job.jobId, handleStreamEvent, signal);
+        if (signal.aborted) return;
 
         const ok = sitesRef.current.filter((s) => s.status === "complete" && !s.error).length;
         const failed = sitesRef.current.filter((s) => s.status === "error").length;
@@ -354,59 +359,117 @@ export default function ClonePage() {
         );
         return;
       } catch (err) {
-        if (controller.signal.aborted) return;
+        if (signal.aborted) return;
         const status = errorStatus(err);
         if (status === 404) {
-          finishBatch("Clone job was lost (the server restarted) - start it again");
+          // Expired, or the server restarted. Only worth a message if we were watching it.
+          if (attempt > 0) {
+            showToast("Clone job was lost (the server restarted) - start it again");
+          }
+          onRemove(job.jobId);
           return;
         }
         // Clone errors reported by the job itself are final.
         if (status === 500 || status === 401 || status === 403 || attempt >= MAX_RECONNECTS) {
-          finishBatch(err instanceof Error ? err.message : "Clone failed");
+          const message = err instanceof Error ? err.message : "Clone failed";
+          sitesRef.current = sitesRef.current.map((site) =>
+            isTerminal(site) ? site : { ...site, status: "error", error: message },
+          );
+          finishBatch(message);
           return;
         }
         // Network blip: the job keeps running server-side; reconnect and replay.
         await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
-        if (controller.signal.aborted) return;
+        if (signal.aborted) return;
       }
     }
   }
 
-  // On load (e.g. after a refresh), re-attach to a clone that is still running
+  // Unmounting only detaches the viewer; the clone keeps running on the server.
+  useEffect(() => {
+    const controller = new AbortController();
+    void follow(controller.signal);
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return null;
+}
+
+export default function ClonePage() {
+  const { showToast } = useToast();
+  const [restoring, setRestoring] = useState(true);
+  const [jobs, setJobs] = useState<CloneJobSummary[]>([]); // Newest first.
+  const [progress, setProgress] = useState<Record<string, CloneSiteProgress[]>>({});
+
+  // On load (e.g. after a refresh), re-attach to clones that are still running
   // or finished recently.
   useEffect(() => {
     let cancelled = false;
+    const stored = loadStoredJobs();
     getActiveCloneJob()
-      .then(({ job }) => {
-        if (!cancelled && job) void attachToJob(job);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setRestoring(false);
+      .then(({ job }) => job)
+      .catch(() => null)
+      .then((latest) => {
+        if (cancelled) return;
+        setJobs(
+          latest ? [latest, ...stored.filter((job) => job.jobId !== latest.jobId)] : stored,
+        );
+        setRestoring(false);
       });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!restoring) saveStoredJobs(jobs);
+  }, [jobs, restoring]);
+
+  function handleProgress(jobId: string, sites: CloneSiteProgress[]) {
+    setProgress((prev) => ({ ...prev, [jobId]: sites }));
+  }
+
+  function handleFinished(jobId: string, finishedAt: number) {
+    setJobs((prev) =>
+      prev.map((job) => (job.jobId === jobId ? { ...job, done: true, finishedAt } : job)),
+    );
+  }
+
+  function handleRemove(jobId: string) {
+    void dismissCloneJob(jobId).catch(() => undefined);
+    setJobs((prev) => prev.filter((job) => job.jobId !== jobId));
+  }
+
+  const sites = mergeSites(jobs, progress);
+  const allDone = jobs.every((job) => job.done);
+
   async function handleClone(values: CloneFormValues) {
-    const normalizedUrls = values.urls.map(normalizeCloneUrl);
-    const groups = groupUrlsBySite(normalizedUrls);
+    const groups = groupUrlsBySite(values.urls.map(normalizeCloneUrl));
     if (!groups.length) {
       showToast("No valid URLs to clone");
       return;
     }
 
-    const allUrls = groups.flatMap((group) => group.urls.map(normalizeCloneUrl));
+    // Two jobs on the same site would write to the same folder, so skip sites
+    // that are still being cloned.
+    const runningHosts = jobs.filter((job) => !job.done).flatMap((job) => job.hostnames);
+    const fresh = groups.filter(
+      (group) => !runningHosts.some((host) => siteKeysMatch(host, group.hostname)),
+    );
+    if (!fresh.length) {
+      showToast("Already cloning - add another URL to clone next");
+      return;
+    }
+
     let job: CloneJobSummary;
     try {
-      job = await startCloneJob({ urls: allUrls, maxPages: 50 });
+      job = await startCloneJob({ urls: fresh.flatMap((group) => group.urls), maxPages: 50 });
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not start clone");
       return;
     }
-    await attachToJob(job);
+    setJobs((prev) => [job, ...prev]);
   }
 
   return (
@@ -419,15 +482,37 @@ export default function ClonePage() {
           />
 
           <div className="mx-auto space-y-6">
-            {view === "form" && !restoring && <CloneForm onSubmit={handleClone} />}
+            {!restoring && <CloneForm onSubmit={handleClone} compact={jobs.length > 0} />}
 
-            {view === "running" && sites.length > 0 && (
+            {!allDone && (
+              <div
+                role="status"
+                className="rounded-lg border border-border bg-surface-raised px-4 py-3 text-sm text-foreground-muted"
+              >
+                Clones run on the server - you can start another, refresh or leave this page and
+                come back to see progress.
+              </div>
+            )}
+
+            {jobs.map((job) => (
+              <CloneJobFollower
+                key={job.jobId}
+                job={job}
+                onProgress={handleProgress}
+                onFinished={handleFinished}
+                onRemove={handleRemove}
+              />
+            ))}
+
+            {sites.length > 0 && (
               <CloneBatchView
                 sites={sites}
-                batchDone={batchDone}
-                batchStartedAt={batchStartedAt}
-                batchCompletedAt={batchCompletedAt}
-                onNewClone={handleReset}
+                batchDone={allDone}
+                batchStartedAt={overlappingStart(jobs)}
+                batchCompletedAt={
+                  allDone ? Math.max(...jobs.map((job) => job.finishedAt ?? job.createdAt)) : null
+                }
+                onDismiss={() => jobs.forEach((job) => handleRemove(job.jobId))}
               />
             )}
           </div>

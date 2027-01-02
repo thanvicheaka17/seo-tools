@@ -227,6 +227,7 @@ async def clone_preview_root_redirect(hostname: str):
 async def serve_clone_preview(
     hostname: str,
     file_path: str = "",
+    frame_token: str | None = None,
     user: User | None = Depends(get_optional_user),
     service: CloneService = Depends(get_clone_service),
     subscriptions: SubscriptionService = Depends(get_subscription_service),
@@ -238,4 +239,6 @@ async def serve_clone_preview(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return serve_site_file(root, file_path, user, subscriptions, tool_id="clone")
+    return serve_site_file(
+        root, file_path, user, subscriptions, tool_id="clone", frame_token=frame_token
+    )

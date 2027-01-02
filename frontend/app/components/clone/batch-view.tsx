@@ -341,121 +341,12 @@ function CloneSiteCard({
   );
 }
 
-function SingleCloneView({
-  site,
-  batchDone,
-  downloading,
-  downloaded,
-  onDownload,
-  onPreview,
-  onNewClone,
-  batchStartedAt,
-  batchCompletedAt,
-  now,
-}: {
-  site: CloneSiteProgress;
-  batchDone: boolean;
-  downloading: string | null;
-  downloaded: boolean;
-  onDownload: () => void;
-  onPreview: () => void;
-  onNewClone: () => void;
-  batchStartedAt: number | null;
-  batchCompletedAt: number | null;
-  now: number;
-}) {
-  const counts = countsLabel(site);
-  const ready = canDownloadSite(site);
-  const running = site.status === "running";
-  const failed = site.status === "error";
-  const allFinished = site.status === "complete" || failed;
-  const busy = downloading === site.hostname;
-
-  return (
-    <Card padding="none" className="mx-auto overflow-hidden">
-      <div className="border-b border-border/60 px-5 py-5 sm:px-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={statusBadgeTone(site)}>{statusLabel(site)}</Badge>
-              {running && <span className="text-xs text-foreground-subtle">Keep this tab open</span>}
-            </div>
-            <h2 className="mt-3 truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl" title={siteTitle(site)}>
-              {siteTitle(site)}
-            </h2>
-            {counts && !failed && <p className="mt-1.5 text-sm text-foreground-muted">{counts}</p>}
-            {!failed && (
-              <p className="mt-1 text-xs text-foreground-subtle">
-                Site time: {siteElapsedLabel(site, now)}
-                {batchStartedAt != null && (
-                  <>
-                    {" · "}
-                    Batch: {formatDuration(batchElapsedMs(batchStartedAt, batchCompletedAt, now) ?? 0)}
-                  </>
-                )}
-              </p>
-            )}
-            {site.error && failed && (
-              <div className="mt-4 rounded-lg border border-dashed border-red-500/25 bg-red-500/[0.04] px-4 py-5 text-center dark:bg-red-500/[0.03]">
-                <span
-                  className="mb-2.5 inline-flex h-10 w-10 items-center justify-center rounded-full bg-red-500/15 text-base font-semibold text-red-500"
-                  aria-hidden
-                >
-                  ✕
-                </span>
-                <p className="text-sm leading-relaxed text-red-700 dark:text-red-400">{site.error}</p>
-              </div>
-            )}
-          </div>
-
-          {ready && (
-            <div
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-lg text-emerald-500"
-              aria-hidden
-            >
-              ✓
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-5 px-5 py-5 sm:px-6">
-        {(running || ready) && <SiteProgressBar site={site} size="md" />}
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-          {ready && (
-            <Button variant="secondary" size="lg" onClick={onPreview}>
-              Preview
-            </Button>
-          )}
-          {ready && (
-            <Button
-              variant="primary"
-              size="lg"
-              className="sm:min-w-[10rem]"
-              disabled={downloading !== null}
-              onClick={onDownload}
-            >
-              {downloadButtonLabel(busy, downloaded, "Download", "Preparing...")}
-            </Button>
-          )}
-          {batchDone && allFinished && (
-            <Button variant="ghost" size="lg" onClick={onNewClone}>
-              Clone another
-            </Button>
-          )}
-        </div>
-      </div>
-    </Card>
-  );
-}
-
 interface CloneBatchViewProps {
   sites: CloneSiteProgress[];
   batchDone: boolean;
   batchStartedAt: number | null;
   batchCompletedAt: number | null;
-  onNewClone: () => void;
+  onDismiss: () => void;
 }
 
 export function CloneBatchView({
@@ -463,7 +354,7 @@ export function CloneBatchView({
   batchDone,
   batchStartedAt,
   batchCompletedAt,
-  onNewClone,
+  onDismiss,
 }: CloneBatchViewProps) {
   const { showToast } = useToast();
   const [downloading, setDownloading] = useState<string | "all" | null>(null);
@@ -487,8 +378,6 @@ export function CloneBatchView({
 
   const totalElapsed = batchElapsedMs(batchStartedAt, batchCompletedAt, now);
 
-  const single = sites.length === 1;
-  const site = sites[0];
   const successful = sites.filter(canDownloadSite);
   const doneCount = sites.filter((row) => row.status === "complete" || row.status === "error").length;
   const allFinished =
@@ -497,15 +386,6 @@ export function CloneBatchView({
 
   const runningCount = sites.filter((row) => row.status === "running").length;
   const failedCount = sites.filter((row) => row.status === "error").length;
-
-  const stayOnPageNotice = !batchDone ? (
-    <div
-      role="status"
-      className="rounded-lg border border-border bg-surface-raised px-4 py-3 text-sm text-foreground-muted"
-    >
-      Clone runs on the server - you can refresh or leave this page and come back to see progress.
-    </div>
-  ) : null;
 
   async function handleDownload(hostnames: string[], key: string | "all") {
     if (!hostnames.length) {
@@ -538,31 +418,8 @@ export function CloneBatchView({
     openClonePreview(hostname);
   }
 
-  if (single && site) {
-    return (
-      <div className="space-y-4">
-        {stayOnPageNotice}
-        <SingleCloneView
-          site={site}
-          batchDone={batchDone}
-          downloading={downloading}
-          downloaded={downloaded.has(site.hostname)}
-          onDownload={() =>
-            void handleDownload([downloadHostForSite(site)], site.hostname)
-          }
-          onPreview={() => handlePreview(downloadHostForSite(site))}
-          onNewClone={onNewClone}
-          batchStartedAt={batchStartedAt}
-          batchCompletedAt={batchCompletedAt}
-          now={now}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-5">
-      {stayOnPageNotice}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -577,10 +434,12 @@ export function CloneBatchView({
           </div>
           <p className="mt-1 text-sm text-foreground-muted">
             {allFinished
-              ? "Each site finished - download individually or as one ZIP"
+              ? sites.length === 1
+                ? "Finished"
+                : "Each site finished - download individually or as one ZIP"
               : anyDone
                 ? `${doneCount} of ${sites.length} done - download finished sites anytime`
-                : "Cloning in parallel…"}
+                : sites.length === 1 ? "Cloning…" : "Cloning in parallel…"}
             {totalElapsed != null && (
               <>
                 {" · "}
@@ -638,8 +497,8 @@ export function CloneBatchView({
 
       {batchDone && allFinished && (
         <div className="flex justify-center">
-          <Button variant="ghost" onClick={onNewClone}>
-            Clone another batch
+          <Button variant="ghost" onClick={onDismiss}>
+            Clear results
           </Button>
         </div>
       )}

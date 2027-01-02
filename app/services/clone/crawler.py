@@ -19,7 +19,7 @@ from concurrent.futures import (
 from urllib.parse import unquote, urldefrag, urljoin, urlparse
 
 import requests
-from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
+from bs4 import BeautifulSoup, NavigableString, XMLParsedAsHTMLWarning
 from tqdm import tqdm
 
 from app.core.config import CLONED_SITE_DIR
@@ -290,27 +290,10 @@ async def _async_browser_crawl(ctx: _CrawlContext) -> None:
                 ctx.visited_pages.add(url)
                 ctx.visited_pages.add(page_url)
                 _emit_progress(ctx)
+                _disable_router_boot(soup)
                 await _browser_download_page_assets(soup, page_url, ctx, context)
 
-                for a in soup.find_all("a"):
-                    href = a.get("href")
-                    if not href:
-                        continue
-                    full = urljoin(page_url, href)
-                    parsed = urlparse(full)
-                    if parsed.scheme not in ("http", "https"):
-                        continue
-                    if site_key(parsed.netloc) == ctx.base_domain:
-                        if (
-                            full not in ctx.visited_pages
-                            and len(ctx.visited_pages) + len(ctx.queue) < ctx.max_pages
-                        ):
-                            ctx.queue.append(full)
-                        a["href"] = os.path.relpath(
-                            get_local_path(full, ctx),
-                            os.path.dirname(get_local_path(page_url, ctx)),
-                        )
-
+                _link_pages(soup, page_url, ctx)
                 _save_page(page_url, soup, ctx)
                 ctx.pages_finished += 1
                 ctx.in_page = False
@@ -398,27 +381,10 @@ def _run_flaresolverr_crawl(ctx: _CrawlContext) -> None:
             ctx.visited_pages.add(url)
             ctx.visited_pages.add(page_url)
             _emit_progress(ctx)
+            _disable_router_boot(soup)
             _download_page_assets(soup, page_url, ctx)
 
-            for a in soup.find_all("a"):
-                href = a.get("href")
-                if not href:
-                    continue
-                full = urljoin(page_url, href)
-                parsed = urlparse(full)
-                if parsed.scheme not in ("http", "https"):
-                    continue
-                if site_key(parsed.netloc) == ctx.base_domain:
-                    if (
-                        full not in ctx.visited_pages
-                        and len(ctx.visited_pages) + len(ctx.queue) < ctx.max_pages
-                    ):
-                        ctx.queue.append(full)
-                    a["href"] = os.path.relpath(
-                        get_local_path(full, ctx),
-                        os.path.dirname(get_local_path(page_url, ctx)),
-                    )
-
+            _link_pages(soup, page_url, ctx)
             _save_page(page_url, soup, ctx)
             ctx.pages_finished += 1
             ctx.in_page = False
@@ -994,6 +960,70 @@ def fix_css(css_content: bytes, css_url: str, css_local: str, ctx: _CrawlContext
 
 
 # ---------------- CORE CRAWLER ----------------
+def _disable_router_boot(soup: BeautifulSoup) -> None:
+    """Keep the server-rendered HTML of TanStack Router apps as the final page.
+
+    On start-up the router matches ``location.pathname`` against its own routes.
+    A mirror lives under another path (``/preview/<host>/index.html``), so it
+    would replace the rendered page with the app's "Page not found" screen.
+    Pages without rendered content still need their JavaScript and are left alone.
+    """
+    boot = [s for s in soup.find_all("script", src=False) if "$_TSR" in (s.string or "")]
+    body = soup.body
+    if not boot or body is None:
+        return
+    has_content = body.find(["iframe", "img", "video", "svg", "canvas"]) or any(
+        text.strip()
+        for text in body.find_all(string=True)
+        if type(text) is NavigableString
+        and text.parent.name not in ("script", "style", "noscript", "template")
+    )
+    if not has_content:
+        return
+    for el in boot:
+        el.decompose()
+    for el in soup.find_all("script", src=True):
+        if (el.get("type") or "").lower() == "module":
+            el.decompose()
+    for el in soup.find_all("link"):
+        if "modulepreload" in (el.get("rel") or []):
+            el.decompose()
+
+
+def _link_pages(soup: BeautifulSoup, page_url: str, ctx: _CrawlContext) -> None:
+    """Queue same-site links and frames, and point them at their local copies."""
+    page_path = get_local_path(page_url, ctx)
+    for tag, attr in (("a", "href"), ("iframe", "src"), ("frame", "src")):
+        for el in soup.find_all(tag):
+            value = (el.get(attr) or "").strip()
+            if not value:
+                continue
+            full = urljoin(page_url, value)
+            parsed = urlparse(full)
+            if parsed.scheme not in ("http", "https"):
+                continue
+            if site_key(parsed.netloc) != ctx.base_domain:
+                continue
+            local = get_local_path(full, ctx)
+            is_frame = tag != "a"
+            if is_frame and local == page_path:
+                # Differs only by query string: would overwrite or nest this page.
+                el[attr] = full
+                continue
+            if is_frame:
+                full = clean_url(full)
+            if (
+                full not in ctx.visited_pages
+                and len(ctx.visited_pages) + len(ctx.queue) < ctx.max_pages
+            ):
+                # A frame is part of the page showing it, so fetch it first.
+                if is_frame:
+                    ctx.queue.appendleft(full)
+                else:
+                    ctx.queue.append(full)
+            el[attr] = os.path.relpath(local, os.path.dirname(page_path))
+
+
 def _download_page_assets(soup, page_url: str, ctx: _CrawlContext) -> None:
     """Download img/script/link assets for one page in parallel."""
     jobs = _collect_asset_jobs(soup, page_url)
@@ -1295,31 +1325,11 @@ def crawl(url: str, ctx: _CrawlContext) -> None:
     ctx.visited_pages.add(url)
     ctx.visited_pages.add(page_url)
     _emit_progress(ctx)
+    _disable_router_boot(soup)
     _download_page_assets(soup, page_url, ctx)
     _emit_progress(ctx, force=True)
 
-    for a in soup.find_all("a"):
-        href = a.get("href")
-        if not href:
-            continue
-
-        full = urljoin(page_url, href)
-        parsed = urlparse(full)
-        if parsed.scheme not in ("http", "https"):
-            continue
-
-        if site_key(parsed.netloc) == ctx.base_domain:
-            if (
-                full not in ctx.visited_pages
-                and len(ctx.visited_pages) + len(ctx.queue) < ctx.max_pages
-            ):
-                ctx.queue.append(full)
-
-            a["href"] = os.path.relpath(
-                get_local_path(full, ctx),
-                os.path.dirname(get_local_path(page_url, ctx)),
-            )
-
+    _link_pages(soup, page_url, ctx)
     _save_page(page_url, soup, ctx)
 
     ctx.pages_finished += 1

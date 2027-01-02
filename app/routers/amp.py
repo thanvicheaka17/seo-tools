@@ -168,6 +168,7 @@ async def serve_amp_preview(
     session_id: str,
     hostname: str,
     file_path: str = "",
+    frame_token: str | None = None,
     user: User | None = Depends(get_optional_user),
     service: AmpService = Depends(get_amp_service),
     subscriptions: SubscriptionService = Depends(get_subscription_service),
@@ -177,4 +178,6 @@ async def serve_amp_preview(
         root = await asyncio.to_thread(service.upload_site_dir, session_id, hostname)
     except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return serve_site_file(root, file_path, user, subscriptions, tool_id="amp")
+    return serve_site_file(
+        root, file_path, user, subscriptions, tool_id="amp", frame_token=frame_token
+    )
